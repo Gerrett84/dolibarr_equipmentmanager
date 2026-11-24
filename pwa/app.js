@@ -1564,7 +1564,8 @@ class ServiceReportApp {
             addBtn.style.flex = '1';
             addBtn.innerHTML = '<span>➕</span> Anlage hinzufügen';
             addBtn.addEventListener('click', () => this.showEquipmentModal());
-            btnContainer.appendChild(addBtn);
+            // Released/signed orders are read-only: no new equipment
+            if (!this.isInterventionLocked()) btnContainer.appendChild(addBtn);
 
             // Add "General Work" button
             const generalBtn = document.createElement('div');
@@ -1640,12 +1641,15 @@ class ServiceReportApp {
                 const statusIcon = '🚪';
 
 
-                const hasData = eq.detail && (eq.detail.work_done || eq.detail.issues_found || eq.detail.notes || eq.detail.recommendations);
+                const hasData = (eq.detail && (eq.detail.work_done || eq.detail.issues_found || eq.detail.notes || eq.detail.recommendations))
+                    || eq.checklist_status === 0 || eq.checklist_status === 1;
                 const removeBtn = document.createElement('button');
                 removeBtn.innerHTML = '🗑️';
                 removeBtn.style.cssText = 'background:none;border:none;font-size:18px;padding:4px 8px;flex-shrink:0;';
-                if (hasData) {
-                    removeBtn.title = 'Nicht löschbar – Anlage hat bereits Einträge';
+                if (this.isInterventionLocked()) {
+                    removeBtn.style.display = 'none';
+                } else if (hasData) {
+                    removeBtn.title = 'Nicht löschbar – Anlage hat bereits Einträge oder Checkliste';
                     removeBtn.style.opacity = '0.2';
                     removeBtn.style.cursor = 'not-allowed';
                 } else {
