@@ -3336,7 +3336,7 @@ class ServiceReportApp {
         overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9999;display:flex;align-items:flex-end;justify-content:center;';
 
         const sheet = document.createElement('div');
-        sheet.style.cssText = 'background:var(--card-bg,#fff);border-radius:16px 16px 0 0;padding:20px;width:100%;max-width:480px;box-shadow:0 -4px 24px rgba(0,0,0,.2);';
+        sheet.style.cssText = 'background:var(--bg-card,#fff);border-radius:16px 16px 0 0;padding:20px;width:100%;max-width:480px;box-shadow:0 -4px 24px rgba(0,0,0,.2);';
 
         const title = document.createElement('h3');
         title.style.cssText = 'margin:0 0 16px;font-size:18px;';
@@ -3363,11 +3363,11 @@ class ServiceReportApp {
         const dateStartInp = document.createElement('input');
         dateStartInp.type = 'date';
         dateStartInp.value = sStart.date;
-        dateStartInp.style.cssText = 'flex:1;padding:10px;border:1px solid #ddd;border-radius:8px;font-size:15px;background:var(--input-bg,#fff);color:var(--text,#000);';
+        dateStartInp.style.cssText = 'flex:1;padding:10px;border:1px solid #ddd;border-radius:8px;font-size:15px;background:var(--input-bg,#fff);color:var(--text-primary,#000);';
         const timeStartInp = document.createElement('input');
         timeStartInp.type = 'time';
         timeStartInp.value = sStart.time || '08:00';
-        timeStartInp.style.cssText = 'width:100px;padding:10px;border:1px solid #ddd;border-radius:8px;font-size:15px;background:var(--input-bg,#fff);color:var(--text,#000);';
+        timeStartInp.style.cssText = 'width:100px;padding:10px;border:1px solid #ddd;border-radius:8px;font-size:15px;background:var(--input-bg,#fff);color:var(--text-primary,#000);';
         timeStartInp.style.display = isAllDay ? 'none' : '';
         startRow.appendChild(dateStartInp);
         startRow.appendChild(timeStartInp);
@@ -3430,7 +3430,7 @@ class ServiceReportApp {
         cancelBtn.style.cssText = 'flex:1;padding:12px;border:1px solid #ddd;border-radius:8px;background:transparent;font-size:15px;cursor:pointer;';
         const saveBtn = document.createElement('button');
         saveBtn.textContent = 'Speichern';
-        saveBtn.style.cssText = 'flex:1;padding:12px;border:none;border-radius:8px;background:var(--primary,#2196F3);color:#fff;font-size:15px;font-weight:600;cursor:pointer;';
+        saveBtn.style.cssText = 'flex:1;padding:12px;border:none;border-radius:8px;background:var(--primary-color,#2196F3);color:#fff;font-size:15px;font-weight:600;cursor:pointer;';
 
         const closeModal = () => overlay.remove();
         cancelBtn.addEventListener('click', closeModal);
@@ -4784,7 +4784,7 @@ class ServiceReportApp {
         overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9999;display:flex;align-items:flex-end;justify-content:center;';
 
         const sheet = document.createElement('div');
-        sheet.style.cssText = 'background:var(--card-bg,#fff);border-radius:16px 16px 0 0;padding:20px;width:100%;max-width:480px;max-height:75vh;display:flex;flex-direction:column;box-shadow:0 -4px 24px rgba(0,0,0,.2);';
+        sheet.style.cssText = 'background:var(--bg-card,#fff);border-radius:16px 16px 0 0;padding:20px;width:100%;max-width:480px;max-height:75vh;display:flex;flex-direction:column;box-shadow:0 -4px 24px rgba(0,0,0,.2);';
 
         const titleRow = document.createElement('div');
         titleRow.style.cssText = 'display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;flex-shrink:0;';
@@ -4835,7 +4835,7 @@ class ServiceReportApp {
             listWrap.innerHTML = '';
             history.forEach(item => {
                 const row = document.createElement('div');
-                row.style.cssText = 'padding:12px 0;border-bottom:1px solid var(--border,#eee);cursor:pointer;display:flex;align-items:flex-start;gap:10px;';
+                row.style.cssText = 'padding:12px 0;border-bottom:1px solid var(--border-color,#eee);cursor:pointer;display:flex;align-items:flex-start;gap:10px;';
 
                 const sl = statusLabel(item.status, item.signed_status);
                 const badge = document.createElement('span');
@@ -4888,7 +4888,7 @@ class ServiceReportApp {
         overlay.addEventListener('click', (e) => { if (e.target === overlay) overlay.remove(); });
 
         const sheet = document.createElement('div');
-        sheet.style.cssText = 'background:var(--card-bg,#fff);border-radius:16px 16px 0 0;padding:20px;width:100%;max-width:480px;box-shadow:0 -4px 24px rgba(0,0,0,.2);';
+        sheet.style.cssText = 'background:var(--bg-card,#fff);border-radius:16px 16px 0 0;padding:20px;width:100%;max-width:480px;box-shadow:0 -4px 24px rgba(0,0,0,.2);';
 
         const title = document.createElement('h3');
         title.style.cssText = 'margin:0 0 16px;font-size:18px;';
