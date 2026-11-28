@@ -291,14 +291,14 @@ class ActionsEquipmentManager
     }
 
     /**
-     * Hook defineColumnField — German column order on invoice and proposal PDFs (sponge, cyan):
+     * Hook defineColumnField — German column order on invoice, proposal and order PDFs (sponge, cyan, eratosthene):
      * Pos | Description | Qty | Unit | Unit price | Discount | VAT | Total.
      * Only the ranks change; Dolibarr still decides which columns are shown.
      */
     public function defineColumnField($parameters, &$object, &$action, $hookmanager)
     {
         $doc = $parameters['object'] ?? null;
-        if (!is_object($doc) || !in_array($doc->element ?? '', array('facture', 'propal'), true)
+        if (!is_object($doc) || !in_array($doc->element ?? '', array('facture', 'propal', 'commande'), true)
             || empty($object->cols) || !is_array($object->cols)) {
             return 0;
         }
