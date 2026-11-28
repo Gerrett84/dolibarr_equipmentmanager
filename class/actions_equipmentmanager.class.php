@@ -291,6 +291,30 @@ class ActionsEquipmentManager
     }
 
     /**
+     * Hook defineColumnField — German column order on invoice and proposal PDFs (sponge, cyan):
+     * Pos | Description | Qty | Unit | Unit price | Discount | VAT | Total.
+     * Only the ranks change; Dolibarr still decides which columns are shown.
+     */
+    public function defineColumnField($parameters, &$object, &$action, $hookmanager)
+    {
+        $doc = $parameters['object'] ?? null;
+        if (!is_object($doc) || !in_array($doc->element ?? '', array('facture', 'propal'), true)
+            || empty($object->cols) || !is_array($object->cols)) {
+            return 0;
+        }
+        $ranks = array(
+            'position' => 0, 'desc' => 10, 'photo' => 20, 'qty' => 30, 'unit' => 40, 'progress' => 45,
+            'subprice' => 50, 'discount' => 60, 'vat' => 70, 'totalexcltax' => 80, 'totalincltax' => 90,
+        );
+        foreach ($ranks as $key => $rank) {
+            if (isset($object->cols[$key])) {
+                $object->cols[$key]['rank'] = $rank;
+            }
+        }
+        return 0;
+    }
+
+    /**
      * Hook beforePDFCreation — calculates Leistungsdatum from linked intervention work dates.
      * Stores result in $this->leistungsdatum to be consumed by pdf_getLinkedObjects.
      * No extrafield or DB write — completely invisible to Dolibarr UI.
