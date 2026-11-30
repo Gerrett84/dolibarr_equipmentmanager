@@ -311,6 +311,10 @@ class ActionsEquipmentManager
                 $object->cols[$key]['rank'] = $rank;
             }
         }
+        // Position column (PDF_ADD_POSITION): "Pos." instead of "#"
+        if (isset($object->cols['position']) && empty($object->cols['position']['title']['label'])) {
+            $object->cols['position']['title']['label'] = 'Pos.';
+        }
         return 0;
     }
 
