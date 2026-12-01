@@ -1771,7 +1771,7 @@ $pwaLogoOpaque = ($pwaLogo && $pwaLogo['opaque']);
         .checklist-item-number.threshold-nok { border-color: #e53935; color: #b71c1c; }
         .number-unit { font-size: 12px; color: var(--text-secondary); margin-left: 2px; }
         .time-mode-btn { padding: 5px 14px; border: none; background: transparent; cursor: pointer; font-size: 13px; color: var(--text-secondary); }
-        .time-mode-btn.active { background: var(--primary); color: #fff; }
+        .time-mode-btn.active { background: var(--primary-color); color: #fff; }
         .number-threshold-badge {
             display: inline-block;
             font-size: 11px;
@@ -1809,7 +1809,7 @@ $pwaLogoOpaque = ($pwaLogo && $pwaLogo['opaque']);
             align-items: center;
             gap: 6px;
             padding: 8px 12px;
-            background: var(--bg-light);
+            background: var(--bg-primary);
             border: 1px dashed var(--border-color);
             border-radius: 6px;
             font-size: 13px;
@@ -1863,7 +1863,7 @@ $pwaLogoOpaque = ($pwaLogo && $pwaLogo['opaque']);
 
         .defect-photo-loading {
             padding: 8px 12px;
-            background: var(--bg-light);
+            background: var(--bg-primary);
             border-radius: 6px;
             font-size: 13px;
             color: var(--text-secondary);
@@ -1927,7 +1927,7 @@ $pwaLogoOpaque = ($pwaLogo && $pwaLogo['opaque']);
             align-items: center;
             gap: 6px;
             padding: 10px 16px;
-            background: var(--bg-light);
+            background: var(--bg-primary);
             border: 1px dashed var(--border-color);
             border-radius: 6px;
             font-size: 14px;
@@ -2156,7 +2156,7 @@ $pwaLogoOpaque = ($pwaLogo && $pwaLogo['opaque']);
             height: 24px;
             background: #fff;
             border-radius: 50%;
-            border: 2px solid var(--primary);
+            border: 2px solid var(--primary-color);
         }
 
         .crop-handle-se {
@@ -2186,7 +2186,7 @@ $pwaLogoOpaque = ($pwaLogo && $pwaLogo['opaque']);
         }
 
         .crop-btn-confirm {
-            background: var(--primary);
+            background: var(--primary-color);
             color: #fff;
         }
 
@@ -2212,7 +2212,7 @@ $pwaLogoOpaque = ($pwaLogo && $pwaLogo['opaque']);
         }
 
         .photo-choice-modal {
-            background: var(--card-bg);
+            background: var(--bg-card);
             border-radius: 16px;
             padding: 20px;
             width: 100%;
@@ -2227,7 +2227,7 @@ $pwaLogoOpaque = ($pwaLogo && $pwaLogo['opaque']);
             font-weight: 600;
             text-align: center;
             margin-bottom: 8px;
-            color: var(--text);
+            color: var(--text-primary);
         }
 
         .photo-choice-btn {
@@ -2241,7 +2241,7 @@ $pwaLogoOpaque = ($pwaLogo && $pwaLogo['opaque']);
             font-size: 16px;
             font-weight: 500;
             cursor: pointer;
-            background: var(--primary);
+            background: var(--primary-color);
             color: #fff;
         }
 
@@ -2254,8 +2254,8 @@ $pwaLogoOpaque = ($pwaLogo && $pwaLogo['opaque']);
         }
 
         .photo-choice-cancel {
-            background: var(--border);
-            color: var(--text);
+            background: var(--border-color);
+            color: var(--text-primary);
             margin-top: 4px;
         }
 
@@ -2919,7 +2919,7 @@ $pwaLogoOpaque = ($pwaLogo && $pwaLogo['opaque']);
             trustedDevice: <?php echo $trustedDeviceInfo ? json_encode($trustedDeviceInfo) : 'null'; ?>
         };
     </script>
-    <script src="install.js?v=6.2.0"></script>
+    <script src="install.js?v=6.2.1"></script>
     <script src="db.js?v=6.1.8b"></script>
     <script src="app.js?v=6.0.1"></script>
 

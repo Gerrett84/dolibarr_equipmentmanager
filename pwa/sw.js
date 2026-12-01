@@ -2,7 +2,7 @@
  * Service Worker for Offline PWA
  */
 
-const CACHE_NAME = 'equipmentmanager-pwa-v67';
+const CACHE_NAME = 'equipmentmanager-pwa-v69';
 const STATIC_CACHE = 'equipmentmanager-static-v67';
 
 // Files to cache for offline use
