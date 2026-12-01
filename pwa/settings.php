@@ -660,7 +660,7 @@ if (isModEnabled('totp2fa')) {
 
     </div>
 
-    <script src="install.js?v=6.2.0"></script>
+    <script src="install.js?v=6.2.1"></script>
     <script>
         (function () {
             const help = document.getElementById('installHelp');

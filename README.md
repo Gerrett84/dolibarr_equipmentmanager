@@ -1,6 +1,6 @@
 # Dolibarr Equipment Manager
 
-**Version 6.2.0** | Professionelle Anlagenverwaltung mit PWA, Checklisten & Wartungsplanung
+**Version 6.2.1** | Professionelle Anlagenverwaltung mit PWA, Checklisten & Wartungsplanung
 
 [![Dolibarr](https://img.shields.io/badge/Dolibarr-16.0%2B-blue.svg)](https://www.dolibarr.org)
 [![License](https://img.shields.io/badge/license-GPL--3.0-green.svg)](LICENSE)
@@ -11,6 +11,12 @@
 -----
 
 ## Features
+
+### NEU in v6.2.1: Einheitliche Spalten auf Rechnung, Angebot und Auftrag
+
+- **Gleiche Spaltenreihenfolge** auf Rechnungs-, Angebots- und Auftrags-PDF (Vorlagen sponge, cyan, eratosthene): **Pos. | Beschreibung | Anz. | Einheit | Einzelpreis | Rabatt | USt. | Nettosumme** – Dolibarr entscheidet weiter, welche Spalten erscheinen, das Modul legt nur die Reihenfolge fest
+- **Positionsspalte „Pos.“** statt „#“ (einschalten mit der Dolibarr-Einstellung `PDF_ADD_POSITION = 1`)
+- **PWA:** Anlagen können bei freigegebenen oder unterschriebenen Aufträgen nicht mehr hinzugefügt oder entfernt werden; Knöpfe ohne Hintergrund im dunklen Modus behoben
 
 ### NEU in v6.2.0: Feste Objektadresse, große Wartungsaufträge & PWA-Überarbeitung
 
@@ -370,6 +376,18 @@ chmod -R 755 equipmentmanager
 -----
 
 ## Changelog
+
+### v6.2.1 (2026-12-01)
+
+> **Update-Hinweis:** Modulordner ersetzen – kein Aus- und Einschalten nötig (der PDF-Hook nutzt den schon registrierten Kontext `pdfgeneration`) – und auf den Geräten die PWA einmal online öffnen und schließen (neuer Service Worker, Cache v69). Für die Positionsspalte in *Einstellungen → Sonstiges* `PDF_ADD_POSITION` = `1` anlegen.
+
+**PDF (Rechnung, Angebot, Auftrag)**
+- Einheitliche Spaltenreihenfolge **Pos. | Beschreibung | Anz. | Einheit | Einzelpreis | Rabatt | USt. | Nettosumme** über den Dolibarr-Hook `defineColumnField` (Vorlagen sponge, cyan, eratosthene) – kein Eingriff in Dolibarr selbst
+- Positionsspalte heißt „Pos.“ statt „#“
+
+**PWA**
+- **Gesperrte Aufträge:** Bei freigegebenen und unterschriebenen Aufträgen sind „Anlage hinzufügen“ und Entfernen ausgeblendet; die API lehnt Änderungen der Anlagenverknüpfung ab (Entfernen hätte auch Checklisten, Material und Berichtseinträge gelöscht)
+- **Fix:** Mehrere Knöpfe (Dauer-Auswahl, Foto zuschneiden, Foto-Auswahl) hatten keinen Hintergrund (weiße Schrift auf Weiß); einige Dialoge waren im dunklen Modus hell
 
 ### v6.2.0 (2026-11-02)
 
@@ -927,6 +945,6 @@ GPL v3 oder höher
 
 -----
 
-**Current Version:** 6.2.0
-**Released:** Oktober 2026
+**Current Version:** 6.2.1
+**Released:** Dezember 2026
 **Compatibility:** Dolibarr 16.0+ (getestet mit 22.x bis 24.0)
