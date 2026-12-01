@@ -2362,6 +2362,17 @@ function handleLinkEquipment($method, $parts, $input) {
 
     if ($intervention_id && !userCanAccessIntervention($intervention_id)) denyAccess();
 
+    // Released, signed or closed orders are read-only (same rule as entry writes)
+    if ($intervention_id) {
+        $resStatus = $db->query("SELECT fk_statut FROM ".MAIN_DB_PREFIX."fichinter WHERE rowid = ".(int)$intervention_id);
+        $rowStatus = $resStatus ? $db->fetch_object($resStatus) : null;
+        if ($rowStatus && (int)$rowStatus->fk_statut >= 1) {
+            http_response_code(403);
+            echo json_encode(['error' => 'Intervention ist freigegeben und kann nicht mehr bearbeitet werden']);
+            return;
+        }
+    }
+
     // DELETE: remove equipment from intervention (cascade detail + materials + checklists)
     if ($method === 'DELETE') {
         if (!$intervention_id || !$equipment_id) {
