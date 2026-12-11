@@ -356,3 +356,14 @@ ObjectAddressLockedHint = fixed for this order - can only be changed without lin
 SetAsObjectAddress = Set as object address
 SetAsObjectAddressHint = The object address applies to the whole order and cannot be changed in the PWA. Equipment can also be selected later (e.g. on site).
 ChooseObjectAddressFirst = Please choose and set the object address first - equipment of that address can be added afterwards.
+
+# PWA user guide
+PwaManual=User guide in the PWA (PDF)
+PwaManualHelp=Shown in the PWA under Settings > App & Version and readable offline after the first opening. The file stays on this server only (documents directory).
+PwaManualCurrent=Current file: %s, uploaded %s
+PwaManualNone=No guide uploaded yet.
+PwaManualSaved=Guide saved.
+PwaManualDeleted=Guide deleted.
+PwaManualDeleteConfirm=Really delete the guide? Technicians will no longer see it (copies already loaded stay on the devices).
+PwaManualUploadError=The file could not be saved.
+PwaManualNotPdf=Please choose a PDF file.

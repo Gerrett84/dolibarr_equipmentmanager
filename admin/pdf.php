@@ -97,6 +97,37 @@ if ($action == 'save_pwa_app_name') {
     exit;
 }
 
+// PWA user guide (PDF): stored in the documents directory only, never in the code repository
+if ($action == 'upload_manual' || $action == 'delete_manual') {
+    require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
+    dol_include_once('/equipmentmanager/lib/pwa_access.lib.php');
+    $manualFile = eqmManualFile();
+
+    if ($action == 'delete_manual') {
+        if (is_file($manualFile) && dol_delete_file($manualFile, 0, 0, 0, null, false, 0)) {
+            setEventMessages($langs->trans("PwaManualDeleted"), null, 'mesgs');
+        }
+    } else {
+        $up = isset($_FILES['manual_file']) ? $_FILES['manual_file'] : null;
+        if (!$up || $up['error'] !== UPLOAD_ERR_OK || !is_uploaded_file($up['tmp_name'])) {
+            setEventMessages($langs->trans("PwaManualUploadError"), null, 'errors');
+        } elseif (file_get_contents($up['tmp_name'], false, null, 0, 5) !== '%PDF-') {
+            setEventMessages($langs->trans("PwaManualNotPdf"), null, 'errors');
+        } else {
+            dol_mkdir(dirname($manualFile));
+            $res = dol_move_uploaded_file($up['tmp_name'], $manualFile, 1, 0, $up['error']);
+            if (is_numeric($res) && $res > 0) {
+                setEventMessages($langs->trans("PwaManualSaved"), null, 'mesgs');
+            } else {
+                setEventMessages($langs->trans("PwaManualUploadError").(is_string($res) ? ' ('.$langs->trans($res).')' : ''), null, 'errors');
+            }
+        }
+    }
+
+    header("Location: ".$_SERVER["PHP_SELF"]);
+    exit;
+}
+
 // Save or reset the PWA dark mode color
 if ($action == 'save_brand_color_dark') {
     $darkColor = GETPOSTISSET('reset_btn') ? '' : GETPOST('brand_color_dark', 'alpha');
@@ -288,6 +319,38 @@ print '</td>';
 print '<td class="right nowraponall">';
 print '<input type="submit" name="reset_btn" value="'.$langs->trans("ResetToDefault").'" class="button button-cancel" formnovalidate style="margin-right:5px;">';
 print '<input type="submit" class="button button-save" value="'.$langs->trans("Save").'">';
+print '</td>';
+print '</tr>';
+print '</table>';
+print '</div>';
+print '</form>';
+print '<br>';
+
+// PWA user guide (PDF) - shown to technicians in the PWA under Settings > App & Version
+dol_include_once('/equipmentmanager/lib/pwa_access.lib.php');
+$manualFile = eqmManualFile();
+print load_fiche_titre($langs->trans("PwaManual"), '', '');
+print '<form method="POST" action="'.$_SERVER["PHP_SELF"].'" enctype="multipart/form-data">';
+print '<input type="hidden" name="token" value="'.newToken().'">';
+print '<input type="hidden" name="action" value="upload_manual">';
+print '<div class="div-table-responsive-no-min">';
+print '<table class="noborder centpercent">';
+print '<tr class="oddeven">';
+print '<td>'.$langs->trans("PwaManual").'</td>';
+print '<td>';
+if (is_file($manualFile)) {
+    print '<span class="fa fa-file-pdf paddingright"></span>'.$langs->trans("PwaManualCurrent", dol_print_size(filesize($manualFile)), dol_print_date(filemtime($manualFile), 'dayhour')).'<br>';
+} else {
+    print '<span class="opacitymedium">'.$langs->trans("PwaManualNone").'</span><br>';
+}
+print '<input type="file" name="manual_file" accept="application/pdf,.pdf" required>';
+print ' <span class="opacitymedium">'.$langs->trans("PwaManualHelp").'</span>';
+print '</td>';
+print '<td class="right nowraponall">';
+if (is_file($manualFile)) {
+    print '<a class="button button-cancel" style="margin-right:5px;" href="'.$_SERVER["PHP_SELF"].'?action=delete_manual&token='.newToken().'" onclick="return confirm(\''.dol_escape_js($langs->transnoentities("PwaManualDeleteConfirm")).'\');">'.$langs->trans("Delete").'</a>';
+}
+print '<input type="submit" class="button button-save" value="'.$langs->trans("Upload").'">';
 print '</td>';
 print '</tr>';
 print '</table>';
