@@ -907,3 +907,14 @@ ObjectAddressLockedHint = fest für diesen Auftrag – ändern nur ohne verknüp
 SetAsObjectAddress = Als Objektadresse festlegen
 SetAsObjectAddressHint = Die Objektadresse gilt für den ganzen Auftrag und ist in der PWA nicht änderbar. Anlagen können auch später (z. B. vor Ort) ausgewählt werden.
 ChooseObjectAddressFirst = Bitte zuerst die Objektadresse wählen und festlegen – danach können Anlagen dieser Adresse hinzugefügt werden.
+
+# PWA user guide
+PwaManual=Anleitung in der PWA (PDF)
+PwaManualHelp=Erscheint in der PWA unter Einstellungen > App & Version und ist nach dem ersten Öffnen auch offline lesbar. Die Datei bleibt nur auf diesem Server (Dokumentenverzeichnis).
+PwaManualCurrent=Aktuelle Datei: %s, hochgeladen %s
+PwaManualNone=Noch keine Anleitung hochgeladen.
+PwaManualSaved=Anleitung gespeichert.
+PwaManualDeleted=Anleitung gelöscht.
+PwaManualDeleteConfirm=Anleitung wirklich löschen? Techniker sehen sie dann nicht mehr (bereits geladene Kopien bleiben auf den Geräten).
+PwaManualUploadError=Die Datei konnte nicht gespeichert werden.
+PwaManualNotPdf=Bitte eine PDF-Datei auswählen.

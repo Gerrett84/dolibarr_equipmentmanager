@@ -322,3 +322,15 @@ function eqmCalendarUserFromToken($db, $token)
     return $calUser;
 }
 
+/**
+ * Location of the PWA user guide (PDF uploaded in Setup > PWA & PDF).
+ * It lives in the documents directory of this installation, never in the code repository.
+ *
+ * @return string Absolute file path (the file may not exist)
+ */
+function eqmManualFile()
+{
+    global $conf;
+    $dir = !empty($conf->equipmentmanager->dir_output) ? $conf->equipmentmanager->dir_output : DOL_DATA_ROOT.'/equipmentmanager';
+    return $dir.'/manual/anleitung.pdf';
+}

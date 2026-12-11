@@ -368,6 +368,38 @@ if (isModEnabled('totp2fa')) {
             color: var(--text-muted);
             margin: 4px 0 0;
         }
+        .manual-viewer {
+            position: fixed;
+            inset: 0;
+            z-index: 500;
+            background: #525659;
+            display: flex;
+            flex-direction: column;
+        }
+        .manual-viewer-bar {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 12px;
+            padding-top: calc(env(safe-area-inset-top, 0px) + 8px);
+            background: var(--header-bg);
+            color: #fff;
+        }
+        .manual-viewer-bar span {
+            flex: 1;
+            font-size: 16px;
+            font-weight: 500;
+        }
+        .manual-viewer-frame {
+            flex: 1;
+            min-height: 0;
+            display: flex;
+        }
+        .manual-viewer-frame object {
+            flex: 1;
+            width: 100%;
+            border: none;
+        }
         .kv {
             display: flex;
             justify-content: space-between;
@@ -553,7 +585,7 @@ if (isModEnabled('totp2fa')) {
         <nav class="card settings-menu" id="settingsMenu">
             <button type="button" class="menu-item" data-group="konto"><span class="mi-icon">👤</span><span class="mi-text"><b>Konto &amp; Profil</b><small>Anmeldung, Passwort, Unterschrift, Kalender</small></span><span class="mi-chev">›</span></button>
             <button type="button" class="menu-item" data-group="ansicht"><span class="mi-icon">🎨</span><span class="mi-text"><b>Ansicht &amp; Hinweise</b><small>Design, E-Mail-Optionen</small></span><span class="mi-chev">›</span></button>
-            <button type="button" class="menu-item" data-group="app"><span class="mi-icon">📲</span><span class="mi-text"><b>App &amp; Version</b><small>Version, Updates, Startbildschirm</small></span><span class="mi-badge" id="menuUpdateBadge" hidden>Update</span><span class="mi-chev">›</span></button>
+            <button type="button" class="menu-item" data-group="app"><span class="mi-icon">📲</span><span class="mi-text"><b>App &amp; Version</b><small>Anleitung, Version, Updates, Startbildschirm</small></span><span class="mi-badge" id="menuUpdateBadge" hidden>Update</span><span class="mi-chev">›</span></button>
             <button type="button" class="menu-item" data-group="daten"><span class="mi-icon">🗄️</span><span class="mi-text"><b>Daten</b><small>Offline-Daten, Zurücksetzen</small></span><span class="mi-chev">›</span></button>
         </nav>
         <p class="menu-version" id="menuVersion"></p>
@@ -708,6 +740,12 @@ if (isModEnabled('totp2fa')) {
 
         <div class="settings-group" data-group="app" data-title="App &amp; Version" hidden>
 
+        <div class="card" id="manualCard" style="display:none;">
+            <h2>📖 Anleitung</h2>
+            <p class="help-text" style="margin-top:0;" id="manualInfo"></p>
+            <button type="button" class="btn btn-primary" id="btnManual">Anleitung öffnen</button>
+        </div>
+
         <div class="card" id="versionCard">
             <h2>ℹ️ Version</h2>
             <div class="kv"><span>App-Version</span><b id="verApp"><?php echo dol_escape_htmltag($eqmVersion); ?></b></div>
@@ -753,6 +791,15 @@ if (isModEnabled('totp2fa')) {
         </div>
         </div>
 
+    </div>
+
+    <div id="manualViewer" class="manual-viewer" hidden>
+        <div class="manual-viewer-bar">
+            <span>📖 Anleitung</span>
+            <a id="manualDownload" class="header-btn" title="Herunterladen" download="Anleitung.pdf">&#11015;</a>
+            <button type="button" class="header-btn" id="manualClose" title="Schließen">&#10005;</button>
+        </div>
+        <div id="manualFrame" class="manual-viewer-frame"></div>
     </div>
 
     <script src="install.js?v=6.2.2"></script>
@@ -909,6 +956,7 @@ if (isModEnabled('totp2fa')) {
                 initPasswordChange();
                 initTotp2fa();
                 initCalendarSubscription();
+                initManual();
             }
 
             document.getElementById('settingsForm').addEventListener('submit', handleSubmit);
@@ -989,6 +1037,7 @@ if (isModEnabled('totp2fa')) {
                         initSignature();
                         initPasswordChange();
                         initCalendarSubscription();
+                        initManual();
                     }
                     // Keep username for display purposes only (no password)
                     await offlineDB.setMeta('credentials', {
@@ -1552,6 +1601,83 @@ if (isModEnabled('totp2fa')) {
                 console.error('Calendar subscription load error:', err);
                 content.innerHTML = '<p class="help-text">Fehler beim Laden.</p>';
             }
+        }
+
+        // ─── User guide (PDF from the server, kept on the device for offline use) ──
+        let manualInitDone = false;
+        async function initManual() {
+            if (manualInitDone) return;
+            manualInitDone = true;
+            const card = document.getElementById('manualCard');
+            const info = document.getElementById('manualInfo');
+            const btn = document.getElementById('btnManual');
+            const fmtDate = (ts) => new Date(ts * 1000).toLocaleDateString('de-DE');
+
+            let cached = null;
+            try { cached = await offlineDB.getMeta('manual_pdf'); } catch (e) { /* ignore */ }
+            let server = null;
+            try { server = await apiCall('manual/info'); } catch (e) { /* offline */ }
+
+            if (server && !server.exists) {
+                // Removed on the server - drop the local copy too
+                if (cached) { try { await offlineDB.setMeta('manual_pdf', null); } catch (e) { /* ignore */ } }
+                return;
+            }
+            if (!server && !cached) return;
+
+            card.style.display = 'block';
+            const stand = server ? server.mtime : cached.mtime;
+            info.textContent = 'Bedienungsanleitung für die App (Stand ' + fmtDate(stand) + ').'
+                + (cached && (!server || cached.mtime === server.mtime) ? ' Auch offline verfügbar.' : '');
+
+            btn.addEventListener('click', async () => {
+                btn.disabled = true;
+                const label = btn.textContent;
+                btn.textContent = 'Lade …';
+                try {
+                    let data = null;
+                    let latest = null;
+                    try { latest = await apiCall('manual/info'); } catch (e) { /* offline */ }
+                    if (cached && (!latest || cached.mtime === latest.mtime)) {
+                        data = cached.data;
+                    } else if (latest && latest.exists) {
+                        const headers = pwaToken ? { 'X-PWA-Token': pwaToken } : {};
+                        const res = await fetch(CONFIG.apiBase + '?route=manual', { headers, cache: 'no-store', credentials: 'same-origin' });
+                        if (!res.ok) throw new Error('HTTP ' + res.status);
+                        data = await res.arrayBuffer();
+                        cached = { mtime: latest.mtime, data: data };
+                        try { await offlineDB.setMeta('manual_pdf', cached); } catch (e) { /* storage full - still show it */ }
+                        info.textContent = 'Bedienungsanleitung für die App (Stand ' + fmtDate(latest.mtime) + '). Auch offline verfügbar.';
+                    }
+                    if (!data) throw new Error('nicht verfügbar');
+                    openManual(new Blob([data], { type: 'application/pdf' }));
+                } catch (e) {
+                    console.error('Manual error:', e);
+                    alert('Die Anleitung konnte nicht geladen werden (' + e.message + ').');
+                }
+                btn.textContent = label;
+                btn.disabled = false;
+            });
+        }
+
+        function openManual(blob) {
+            const viewer = document.getElementById('manualViewer');
+            const frame = document.getElementById('manualFrame');
+            const url = URL.createObjectURL(blob);
+            frame.innerHTML = '';
+            // <object> shows all pages scrollable (an iframe shows only page 1 on iOS)
+            const obj = document.createElement('object');
+            obj.type = 'application/pdf';
+            obj.data = url;
+            obj.innerHTML = '<p style="color:#fff;padding:24px;text-align:center;">Die Vorschau wird auf diesem Gerät nicht unterstützt. Bitte oben mit ⬇ herunterladen.</p>';
+            frame.appendChild(obj);
+            document.getElementById('manualDownload').href = url;
+            viewer.hidden = false;
+            document.getElementById('manualClose').onclick = () => {
+                viewer.hidden = true;
+                frame.innerHTML = '';
+                URL.revokeObjectURL(url);
+            };
         }
 
         // ─── Settings menu: one category at a time ──────────────────────────
