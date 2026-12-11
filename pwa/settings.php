@@ -756,6 +756,7 @@ if (isModEnabled('totp2fa')) {
     </div>
 
     <script src="install.js?v=6.2.2"></script>
+    <script src="update.js?v=6.2.2"></script>
     <script>
         (function () {
             const help = document.getElementById('installHelp');
@@ -1606,7 +1607,7 @@ if (isModEnabled('totp2fa')) {
             render();
         })();
 
-        // ─── App version & update check ─────────────────────────────────────
+        // ─── App version & update check (logic in update.js) ───────────────
         (function () {
             const PAGE_VERSION = <?php echo json_encode($eqmVersion); ?>;
             const elSw = document.getElementById('verSw');
@@ -1616,109 +1617,42 @@ if (isModEnabled('totp2fa')) {
             const btnCheck = document.getElementById('btnCheckUpdate');
             const btnUpdate = document.getElementById('btnDoUpdate');
             const badge = document.getElementById('menuUpdateBadge');
-            const menuVersion = document.getElementById('menuVersion');
-
-            // Version of the running service worker (older ones do not answer -> {})
-            async function runningVersion() {
-                if (!('serviceWorker' in navigator)) return null;
-                const reg = await navigator.serviceWorker.getRegistration();
-                const sw = reg && (reg.active || reg.waiting || reg.installing);
-                if (!sw) return null;
-                return new Promise(resolve => {
-                    const ch = new MessageChannel();
-                    const timer = setTimeout(() => resolve({}), 1500);
-                    ch.port1.onmessage = (e) => { clearTimeout(timer); resolve(e.data || {}); };
-                    sw.postMessage({ type: 'GET_VERSION' }, [ch.port2]);
-                });
-            }
-
-            async function appCaches() {
-                if (!('caches' in window)) return [];
-                return (await caches.keys()).filter(k => k.indexOf('equipmentmanager-') === 0);
-            }
-
-            // Version currently on the server, read from a fresh copy of sw.js
-            async function serverVersion() {
-                try {
-                    const res = await fetch('sw.js?check=' + Date.now(), { cache: 'no-store' });
-                    if (!res.ok) return null;
-                    const text = await res.text();
-                    const pick = (name) => (text.match(new RegExp(name + "\\s*=\\s*'([^']+)'")) || [])[1] || null;
-                    return { version: pick('APP_VERSION'), cache: pick('CACHE_NAME'), static: pick('STATIC_CACHE') };
-                } catch (e) {
-                    return null;
-                }
-            }
+            document.getElementById('menuVersion').textContent = 'Version ' + PAGE_VERSION;
 
             async function check() {
                 btnCheck.disabled = true;
                 elStatus.textContent = 'Prüfe …';
-                const local = await runningVersion();
-                const names = await appCaches();
-                if (!window.isSecureContext) {
-                    elSw.textContent = 'nicht möglich (nur über https)';
-                } else {
-                    elSw.textContent = !local ? 'nicht eingerichtet' : (local.version || 'älter als 6.2.2');
-                }
-                elCache.textContent = names.length ? names.map(n => n.replace('equipmentmanager-', '')).sort().join(' · ') : '–';
-                menuVersion.textContent = 'Version ' + PAGE_VERSION;
-
-                const server = await serverVersion();
+                const r = await window.emUpdate.check(PAGE_VERSION);
                 btnCheck.disabled = false;
-                if (!server) {
+                elSw.textContent = !r.secure ? 'nicht möglich (nur über https)'
+                    : (!r.local ? 'nicht eingerichtet' : (r.local.version || 'älter als 6.2.2'));
+                elCache.textContent = r.caches.length ? r.caches.map(n => n.replace('equipmentmanager-', '')).sort().join(' · ') : '–';
+                if (r.current === null) {
                     elServer.textContent = 'nicht erreichbar';
                     elStatus.textContent = '📴 Keine Verbindung – Prüfung nicht möglich.';
                     btnUpdate.style.display = 'none';
                     badge.hidden = true;
                     return;
                 }
-                elServer.textContent = server.version || '?';
-                // Current = this page and (if present) the offline copy match the server
-                const swCurrent = !local || (local.version === server.version && local.cache === server.cache && local.static === server.static);
-                const current = PAGE_VERSION === server.version && swCurrent;
-                btnUpdate.style.display = current ? 'none' : '';
-                badge.hidden = !!current;
-                elStatus.textContent = current
+                elServer.textContent = r.server.version;
+                btnUpdate.style.display = r.current ? 'none' : '';
+                badge.hidden = r.current;
+                elStatus.textContent = r.current
                     ? '✅ Die App ist aktuell.'
                     : '⬆️ Neue Version verfügbar. „Jetzt aktualisieren“ lädt die App neu – Aufträge und nicht synchronisierte Einträge bleiben erhalten.';
             }
 
-            async function update() {
+            btnCheck.addEventListener('click', check);
+            btnUpdate.addEventListener('click', async () => {
                 btnUpdate.disabled = true;
                 btnCheck.disabled = true;
                 elStatus.textContent = 'Aktualisiere …';
-                // Only drop the cached app files while the server is reachable,
-                // otherwise the app would no longer start offline
-                if (!(await serverVersion())) {
+                if (!(await window.emUpdate.apply())) {
                     elStatus.textContent = '📴 Keine Verbindung – Update nicht möglich.';
                     btnUpdate.disabled = false;
                     btnCheck.disabled = false;
-                    return;
                 }
-                try {
-                    // App files only - offline data lives in IndexedDB and stays untouched
-                    const names = await appCaches();
-                    await Promise.all(names.map(n => caches.delete(n)));
-                    const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : null;
-                    if (reg) {
-                        await reg.update();
-                        const sw = reg.installing || reg.waiting;
-                        if (sw) {
-                            sw.postMessage({ type: 'SKIP_WAITING' });
-                            await new Promise(resolve => {
-                                const timer = setTimeout(resolve, 5000);
-                                sw.addEventListener('statechange', () => { if (sw.state === 'activated') { clearTimeout(timer); resolve(); } });
-                            });
-                        }
-                    }
-                } catch (e) {
-                    console.error('Update error:', e);
-                }
-                window.location.replace('index.php?_=' + Date.now());
-            }
-
-            btnCheck.addEventListener('click', check);
-            btnUpdate.addEventListener('click', update);
+            });
             check();
         })();
     </script>

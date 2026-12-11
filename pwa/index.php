@@ -205,6 +205,11 @@ $pwaBrandColorRgb = sprintf('%d, %d, %d', hexdec(substr($pwaBrandColor, 1, 2)), 
 dol_include_once('/equipmentmanager/lib/pwa_theme.lib.php');
 $pwaDark = eqmPwaDarkColors('#1e3a8a');
 
+// Module version this page is rendered with - compared with the server by the update hint
+dol_include_once('/equipmentmanager/core/modules/modEquipmentManager.class.php');
+$eqmModule = new modEquipmentManager($db);
+$eqmVersion = $eqmModule->version;
+
 // Company name and logo (Setup -> Company), shown in the header and on the login view
 $pwaCompanyName = !empty($mysoc->name) ? $mysoc->name : '';
 $pwaAppName = trim(getDolGlobalString('EQUIPMENTMANAGER_PWA_APP_NAME'));
@@ -822,6 +827,32 @@ $pwaLogoOpaque = ($pwaLogo && $pwaLogo['opaque']);
 
         .toast.show {
             opacity: 1;
+            transform: translateY(0);
+        }
+
+        /* Update hint (shown for a few seconds after start when a new version is on the server) */
+        .update-hint {
+            position: fixed;
+            top: calc(env(safe-area-inset-top, 0px) + 64px);
+            left: 16px;
+            right: 16px;
+            background: var(--primary-color, #1e3a8a);
+            color: #fff;
+            padding: 12px 16px;
+            border-radius: 8px;
+            text-align: center;
+            font-size: 14px;
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+            z-index: 1001;
+            cursor: pointer;
+            opacity: 0;
+            pointer-events: none;
+            transform: translateY(-12px);
+            transition: all 0.3s;
+        }
+        .update-hint.show {
+            opacity: 1;
+            pointer-events: auto;
             transform: translateY(0);
         }
 
@@ -2738,6 +2769,7 @@ $pwaLogoOpaque = ($pwaLogo && $pwaLogo['opaque']);
 
     <!-- Toast -->
     <div class="toast" id="toast"></div>
+    <div class="update-hint" id="updateHint" role="button">⬆️ Neue Version verfügbar – <u>jetzt aktualisieren</u></div>
 
     <!-- Material Modal -->
     <div class="modal" id="materialModal">
@@ -2922,6 +2954,29 @@ $pwaLogoOpaque = ($pwaLogo && $pwaLogo['opaque']);
     <script src="install.js?v=6.2.2"></script>
     <script src="db.js?v=6.1.8b"></script>
     <script src="app.js?v=6.0.1"></script>
+    <script src="update.js?v=6.2.2"></script>
+    <script>
+        // Update hint: a few seconds after each start, if the server has a newer version
+        (function () {
+            const PAGE_VERSION = <?php echo json_encode($eqmVersion); ?>;
+            setTimeout(async () => {
+                if (!navigator.onLine || !window.emUpdate) return;
+                const r = await window.emUpdate.check(PAGE_VERSION);
+                if (r.current !== false) return;
+                const el = document.getElementById('updateHint');
+                el.classList.add('show');
+                const hide = setTimeout(() => el.classList.remove('show'), 8000);
+                el.addEventListener('click', async () => {
+                    clearTimeout(hide);
+                    el.textContent = 'Aktualisiere …';
+                    if (!(await window.emUpdate.apply())) {
+                        el.textContent = '📴 Keine Verbindung – Update nicht möglich';
+                        setTimeout(() => el.classList.remove('show'), 3000);
+                    }
+                }, { once: true });
+            }, 2500);
+        })();
+    </script>
 
     <script>
         // Opened from the settings page on iOS: show the add-to-home-screen guide on this (start) page
