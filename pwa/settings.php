@@ -160,6 +160,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['test_login'])) {
 }
 
 $title = 'Einstellungen';
+// Module version of this page as rendered by the server (a cached page shows the version it was cached with)
+dol_include_once('/equipmentmanager/core/modules/modEquipmentManager.class.php');
+$eqmModule = new modEquipmentManager($db);
+$eqmVersion = $eqmModule->version;
 // Backend lives on the main Dolibarr domain (the PWA domain may only expose the PWA paths)
 $dolibarrUrl = DOL_MAIN_URL_ROOT.'/';
 $apiBase = dol_buildpath('/custom/equipmentmanager/api/index.php', 1);
@@ -301,16 +305,116 @@ if (isModEnabled('totp2fa')) {
             font-size: 16px;
             color: var(--text-primary);
         }
-        .section-title {
-            margin: 20px 0 8px 4px;
+        [hidden] {
+            display: none !important;
+        }
+        .settings-menu {
+            padding: 4px 0;
+        }
+        .menu-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            width: 100%;
+            padding: 12px 14px;
+            background: none;
+            border: none;
+            border-bottom: 1px solid var(--border-color);
+            color: var(--text-primary);
+            font: inherit;
+            text-align: left;
+            cursor: pointer;
+        }
+        .menu-item:last-child {
+            border-bottom: none;
+        }
+        .menu-item:active {
+            background: var(--primary-light);
+        }
+        .mi-icon {
+            font-size: 20px;
+            width: 28px;
+            text-align: center;
+        }
+        .mi-text {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            min-width: 0;
+        }
+        .mi-text b {
+            font-size: 15px;
+            font-weight: 600;
+        }
+        .mi-text small {
             font-size: 12px;
-            font-weight: 700;
-            letter-spacing: 0.06em;
-            text-transform: uppercase;
             color: var(--text-muted);
         }
-        .section-title:first-of-type {
-            margin-top: 0;
+        .mi-chev {
+            font-size: 22px;
+            color: var(--text-muted);
+        }
+        .mi-badge {
+            background: #f44336;
+            color: #fff;
+            font-size: 11px;
+            font-weight: 600;
+            padding: 2px 8px;
+            border-radius: 10px;
+        }
+        .menu-version {
+            text-align: center;
+            font-size: 12px;
+            color: var(--text-muted);
+            margin: 4px 0 0;
+        }
+        .manual-viewer {
+            position: fixed;
+            inset: 0;
+            z-index: 500;
+            background: #525659;
+            display: flex;
+            flex-direction: column;
+        }
+        .manual-viewer-bar {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 12px;
+            padding-top: calc(env(safe-area-inset-top, 0px) + 8px);
+            background: var(--header-bg);
+            color: #fff;
+        }
+        .manual-viewer-bar span {
+            flex: 1;
+            font-size: 16px;
+            font-weight: 500;
+        }
+        .manual-viewer-frame {
+            flex: 1;
+            min-height: 0;
+            display: flex;
+        }
+        .manual-viewer-frame object {
+            flex: 1;
+            width: 100%;
+            border: none;
+        }
+        .kv {
+            display: flex;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 6px 0;
+            border-bottom: 1px solid var(--border-color);
+            font-size: 14px;
+        }
+        .kv span {
+            color: var(--text-secondary);
+        }
+        .kv b {
+            font-weight: 600;
+            text-align: right;
+            word-break: break-all;
         }
         .form-group {
             margin-bottom: 10px;
@@ -470,15 +574,23 @@ if (isModEnabled('totp2fa')) {
 </head>
 <body>
     <div class="header">
-        <a href="index.php" class="header-btn" title="Zurück">&#8592;</a>
-        <h1><?php echo $title; ?></h1>
+        <a href="index.php" class="header-btn" id="btnBack" title="Zurück">&#8592;</a>
+        <h1 id="pageTitle"><?php echo $title; ?></h1>
         <button class="header-btn" id="btnBackend" style="display:none;" title="Dolibarr Backend" onclick="if(confirm('Zum Dolibarr-Backend wechseln?')) window.location.href='<?php echo $dolibarrUrl; ?>';">&#127968;</button>
     </div>
 
     <div class="content">
         <div id="messageArea"></div>
 
-        <div class="section-title">Konto</div>
+        <nav class="card settings-menu" id="settingsMenu">
+            <button type="button" class="menu-item" data-group="konto"><span class="mi-icon">👤</span><span class="mi-text"><b>Konto &amp; Profil</b><small>Anmeldung, Passwort, Unterschrift, Kalender</small></span><span class="mi-chev">›</span></button>
+            <button type="button" class="menu-item" data-group="ansicht"><span class="mi-icon">🎨</span><span class="mi-text"><b>Ansicht &amp; Hinweise</b><small>Design, E-Mail-Optionen</small></span><span class="mi-chev">›</span></button>
+            <button type="button" class="menu-item" data-group="app"><span class="mi-icon">📲</span><span class="mi-text"><b>App &amp; Version</b><small>Anleitung, Version, Updates, Startbildschirm</small></span><span class="mi-badge" id="menuUpdateBadge" hidden>Update</span><span class="mi-chev">›</span></button>
+            <button type="button" class="menu-item" data-group="daten"><span class="mi-icon">🗄️</span><span class="mi-text"><b>Daten</b><small>Offline-Daten, Zurücksetzen</small></span><span class="mi-chev">›</span></button>
+        </nav>
+        <p class="menu-version" id="menuVersion"></p>
+
+        <div class="settings-group" data-group="konto" data-title="Konto &amp; Profil" hidden>
 
         <div class="card">
             <h2>Login-Daten speichern</h2>
@@ -553,7 +665,6 @@ if (isModEnabled('totp2fa')) {
             <div id="totpContent"></div>
         </div>
 
-        <div class="section-title">Profil</div>
 
         <div class="card" id="signatureCard" style="display:none;">
             <h2>✍️ Techniker-Unterschrift</h2>
@@ -585,7 +696,6 @@ if (isModEnabled('totp2fa')) {
             </button>
         </div>
 
-        <div class="section-title">Kalender</div>
 
         <div class="card" id="calendarCard" style="display:none;">
             <h2>📅 Kalender-Abo</h2>
@@ -595,7 +705,9 @@ if (isModEnabled('totp2fa')) {
             <div id="calendarContent" class="status">Lade...</div>
         </div>
 
-        <div class="section-title">Darstellung</div>
+        </div>
+
+        <div class="settings-group" data-group="ansicht" data-title="Ansicht &amp; Hinweise" hidden>
 
         <div class="card">
             <h2>🎨 Design</h2>
@@ -618,14 +730,32 @@ if (isModEnabled('totp2fa')) {
             </p>
         </div>
 
-        <div class="section-title">Benachrichtigungen</div>
 
         <div class="card">
             <h2>📧 E-Mail</h2>
             <div id="emailSettingsList"></div>
         </div>
 
-        <div class="section-title">App</div>
+        </div>
+
+        <div class="settings-group" data-group="app" data-title="App &amp; Version" hidden>
+
+        <div class="card" id="manualCard" style="display:none;">
+            <h2>📖 Anleitung</h2>
+            <p class="help-text" style="margin-top:0;" id="manualInfo"></p>
+            <button type="button" class="btn btn-primary" id="btnManual">Anleitung öffnen</button>
+        </div>
+
+        <div class="card" id="versionCard">
+            <h2>ℹ️ Version</h2>
+            <div class="kv"><span>App-Version</span><b id="verApp"><?php echo dol_escape_htmltag($eqmVersion); ?></b></div>
+            <div class="kv"><span>Offline-Speicher</span><b id="verSw">…</b></div>
+            <div class="kv"><span>Cache-Version</span><b id="verCache">…</b></div>
+            <div class="kv"><span>Version auf dem Server</span><b id="verServer">…</b></div>
+            <p class="help-text" id="verStatus"></p>
+            <button type="button" class="btn btn-primary" id="btnDoUpdate" style="display:none;">Jetzt aktualisieren</button>
+            <button type="button" class="btn btn-secondary" id="btnCheckUpdate">Nach Updates suchen</button>
+        </div>
 
         <div class="card" id="installCard">
             <h2>📲 Auf den Startbildschirm</h2>
@@ -633,7 +763,9 @@ if (isModEnabled('totp2fa')) {
             <button type="button" class="btn btn-primary" id="btnInstall" style="display:none;">Zum Startbildschirm hinzufügen</button>
         </div>
 
-        <div class="section-title">Daten</div>
+        </div>
+
+        <div class="settings-group" data-group="daten" data-title="Daten" hidden>
 
         <div class="card">
             <h2>Offline-Daten</h2>
@@ -657,10 +789,21 @@ if (isModEnabled('totp2fa')) {
                 Abmelden &amp; alles zurücksetzen
             </button>
         </div>
+        </div>
 
     </div>
 
-    <script src="install.js?v=6.2.1"></script>
+    <div id="manualViewer" class="manual-viewer" hidden>
+        <div class="manual-viewer-bar">
+            <span>📖 Anleitung</span>
+            <a id="manualDownload" class="header-btn" title="Herunterladen" download="Anleitung.pdf">&#11015;</a>
+            <button type="button" class="header-btn" id="manualClose" title="Schließen">&#10005;</button>
+        </div>
+        <div id="manualFrame" class="manual-viewer-frame"></div>
+    </div>
+
+    <script src="install.js?v=6.2.2"></script>
+    <script src="update.js?v=6.2.2"></script>
     <script>
         (function () {
             const help = document.getElementById('installHelp');
@@ -813,6 +956,7 @@ if (isModEnabled('totp2fa')) {
                 initPasswordChange();
                 initTotp2fa();
                 initCalendarSubscription();
+                initManual();
             }
 
             document.getElementById('settingsForm').addEventListener('submit', handleSubmit);
@@ -893,6 +1037,7 @@ if (isModEnabled('totp2fa')) {
                         initSignature();
                         initPasswordChange();
                         initCalendarSubscription();
+                        initManual();
                     }
                     // Keep username for display purposes only (no password)
                     await offlineDB.setMeta('credentials', {
@@ -1457,6 +1602,185 @@ if (isModEnabled('totp2fa')) {
                 content.innerHTML = '<p class="help-text">Fehler beim Laden.</p>';
             }
         }
+
+        // ─── User guide (PDF from the server, kept on the device for offline use) ──
+        let manualInitDone = false;
+        async function initManual() {
+            if (manualInitDone) return;
+            manualInitDone = true;
+            const card = document.getElementById('manualCard');
+            const info = document.getElementById('manualInfo');
+            const btn = document.getElementById('btnManual');
+            const fmtDate = (ts) => new Date(ts * 1000).toLocaleDateString('de-DE');
+
+            let cached = null;
+            try { cached = await offlineDB.getMeta('manual_pdf'); } catch (e) { /* ignore */ }
+            let server = null;
+            try { server = await apiCall('manual/info'); } catch (e) { /* offline */ }
+
+            if (server && !server.exists) {
+                // Removed on the server - drop the local copy too
+                if (cached) { try { await offlineDB.setMeta('manual_pdf', null); } catch (e) { /* ignore */ } }
+                return;
+            }
+            if (!server && !cached) return;
+
+            card.style.display = 'block';
+            const stand = server ? server.mtime : cached.mtime;
+            info.textContent = 'Bedienungsanleitung für die App (Stand ' + fmtDate(stand) + ').'
+                + (cached && (!server || cached.mtime === server.mtime) ? ' Auch offline verfügbar.' : '');
+
+            btn.addEventListener('click', async () => {
+                btn.disabled = true;
+                const label = btn.textContent;
+                btn.textContent = 'Lade …';
+                try {
+                    let data = null;
+                    let latest = null;
+                    try { latest = await apiCall('manual/info'); } catch (e) { /* offline */ }
+                    if (cached && (!latest || cached.mtime === latest.mtime)) {
+                        data = cached.data;
+                    } else if (latest && latest.exists) {
+                        const headers = pwaToken ? { 'X-PWA-Token': pwaToken } : {};
+                        const res = await fetch(CONFIG.apiBase + '?route=manual', { headers, cache: 'no-store', credentials: 'same-origin' });
+                        if (!res.ok) throw new Error('HTTP ' + res.status);
+                        data = await res.arrayBuffer();
+                        cached = { mtime: latest.mtime, data: data };
+                        try { await offlineDB.setMeta('manual_pdf', cached); } catch (e) { /* storage full - still show it */ }
+                        info.textContent = 'Bedienungsanleitung für die App (Stand ' + fmtDate(latest.mtime) + '). Auch offline verfügbar.';
+                    }
+                    if (!data) throw new Error('nicht verfügbar');
+                    openManual(new Blob([data], { type: 'application/pdf' }));
+                } catch (e) {
+                    console.error('Manual error:', e);
+                    alert('Die Anleitung konnte nicht geladen werden (' + e.message + ').');
+                }
+                btn.textContent = label;
+                btn.disabled = false;
+            });
+        }
+
+        function openManual(blob) {
+            const viewer = document.getElementById('manualViewer');
+            const frame = document.getElementById('manualFrame');
+            const url = URL.createObjectURL(blob);
+            frame.innerHTML = '';
+            // <object> shows all pages scrollable (an iframe shows only page 1 on iOS)
+            const obj = document.createElement('object');
+            obj.type = 'application/pdf';
+            obj.data = url;
+            obj.innerHTML = '<p style="color:#fff;padding:24px;text-align:center;">Die Vorschau wird auf diesem Gerät nicht unterstützt. Bitte oben mit ⬇ herunterladen.</p>';
+            frame.appendChild(obj);
+            document.getElementById('manualDownload').href = url;
+            viewer.hidden = false;
+            document.getElementById('manualClose').onclick = () => {
+                viewer.hidden = true;
+                frame.innerHTML = '';
+                URL.revokeObjectURL(url);
+            };
+        }
+
+        // ─── Settings menu: one category at a time ──────────────────────────
+        (function () {
+            const menu = document.getElementById('settingsMenu');
+            const menuVersion = document.getElementById('menuVersion');
+            const title = document.getElementById('pageTitle');
+            const groups = Array.from(document.querySelectorAll('.settings-group'));
+            const defaultTitle = title.textContent;
+
+            // A category is offered only if at least one of its cards is shown
+            // (e.g. signature and calendar appear after login)
+            function refreshMenu() {
+                menu.querySelectorAll('.menu-item').forEach(item => {
+                    const grp = groups.find(g => g.dataset.group === item.dataset.group);
+                    const visible = grp && Array.from(grp.children).some(c => c.classList.contains('card') && c.style.display !== 'none');
+                    item.hidden = !visible;
+                });
+            }
+
+            function render() {
+                const key = (location.hash || '').replace('#', '');
+                const grp = groups.find(g => g.dataset.group === key) || null;
+                menu.hidden = !!grp;
+                menuVersion.hidden = !!grp;
+                groups.forEach(g => { g.hidden = g !== grp; });
+                title.textContent = grp ? grp.dataset.title : defaultTitle;
+                if (!grp) refreshMenu();
+                window.scrollTo(0, 0);
+            }
+
+            menu.addEventListener('click', (e) => {
+                const item = e.target.closest('.menu-item');
+                if (!item) return;
+                history.pushState({ grp: item.dataset.group }, '', '#' + item.dataset.group);
+                render();
+            });
+
+            // Back arrow: inside a category go back to the menu, on the menu back to the app
+            document.getElementById('btnBack').addEventListener('click', (e) => {
+                if (!location.hash) return;
+                e.preventDefault();
+                if (history.state && history.state.grp) {
+                    history.back();
+                } else {
+                    history.replaceState(null, '', location.pathname + location.search);
+                    render();
+                }
+            });
+            window.addEventListener('popstate', render);
+
+            new MutationObserver(refreshMenu).observe(document.querySelector('.content'), { subtree: true, attributes: true, attributeFilter: ['style'] });
+            render();
+        })();
+
+        // ─── App version & update check (logic in update.js) ───────────────
+        (function () {
+            const PAGE_VERSION = <?php echo json_encode($eqmVersion); ?>;
+            const elSw = document.getElementById('verSw');
+            const elCache = document.getElementById('verCache');
+            const elServer = document.getElementById('verServer');
+            const elStatus = document.getElementById('verStatus');
+            const btnCheck = document.getElementById('btnCheckUpdate');
+            const btnUpdate = document.getElementById('btnDoUpdate');
+            const badge = document.getElementById('menuUpdateBadge');
+            document.getElementById('menuVersion').textContent = 'Version ' + PAGE_VERSION;
+
+            async function check() {
+                btnCheck.disabled = true;
+                elStatus.textContent = 'Prüfe …';
+                const r = await window.emUpdate.check(PAGE_VERSION);
+                btnCheck.disabled = false;
+                elSw.textContent = !r.secure ? 'nicht möglich (nur über https)'
+                    : (!r.local ? 'nicht eingerichtet' : (r.local.version || 'älter als 6.2.2'));
+                elCache.textContent = r.caches.length ? r.caches.map(n => n.replace('equipmentmanager-', '')).sort().join(' · ') : '–';
+                if (r.current === null) {
+                    elServer.textContent = 'nicht erreichbar';
+                    elStatus.textContent = '📴 Keine Verbindung – Prüfung nicht möglich.';
+                    btnUpdate.style.display = 'none';
+                    badge.hidden = true;
+                    return;
+                }
+                elServer.textContent = r.server.version;
+                btnUpdate.style.display = r.current ? 'none' : '';
+                badge.hidden = r.current;
+                elStatus.textContent = r.current
+                    ? '✅ Die App ist aktuell.'
+                    : '⬆️ Neue Version verfügbar. „Jetzt aktualisieren“ lädt die App neu – Aufträge und nicht synchronisierte Einträge bleiben erhalten.';
+            }
+
+            btnCheck.addEventListener('click', check);
+            btnUpdate.addEventListener('click', async () => {
+                btnUpdate.disabled = true;
+                btnCheck.disabled = true;
+                elStatus.textContent = 'Aktualisiere …';
+                if (!(await window.emUpdate.apply())) {
+                    elStatus.textContent = '📴 Keine Verbindung – Update nicht möglich.';
+                    btnUpdate.disabled = false;
+                    btnCheck.disabled = false;
+                }
+            });
+            check();
+        })();
     </script>
 </body>
 </html>

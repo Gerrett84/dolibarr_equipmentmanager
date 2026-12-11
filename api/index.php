@@ -277,6 +277,10 @@ try {
             handleCalendarSubscription($method, $parts, $input);
             break;
 
+        case 'manual':
+            handleManual($method, $parts);
+            break;
+
         case 'change-password':
             handleChangePassword($method, $input);
             break;
@@ -2099,6 +2103,39 @@ function handleTechnicianSignature($method, $parts, $input) {
  * would break every other technician's already-subscribed calendar - token
  * rotation stays an admin-only action in admin/setup.php.
  */
+/**
+ * PWA user guide: GET manual/info -> {exists, size, mtime}, GET manual -> the PDF
+ */
+function handleManual($method, $parts) {
+    if ($method !== 'GET') {
+        http_response_code(405);
+        echo json_encode(['error' => 'Method not allowed']);
+        return;
+    }
+    dol_include_once('/equipmentmanager/lib/pwa_access.lib.php');
+    $file = eqmManualFile();
+    $exists = is_file($file);
+
+    if (($parts[1] ?? '') === 'info') {
+        echo json_encode([
+            'exists' => $exists,
+            'size' => $exists ? filesize($file) : 0,
+            'mtime' => $exists ? filemtime($file) : 0
+        ]);
+        return;
+    }
+    if (!$exists) {
+        http_response_code(404);
+        echo json_encode(['error' => 'No guide uploaded']);
+        return;
+    }
+    header('Content-Type: application/pdf');
+    header('Content-Disposition: inline; filename="Anleitung.pdf"');
+    header('Content-Length: '.filesize($file));
+    header('Cache-Control: no-store');
+    readfile($file);
+}
+
 function handleCalendarSubscription($method, $parts, $input) {
     global $db, $conf, $user;
 
