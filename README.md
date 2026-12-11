@@ -1,6 +1,6 @@
 # Dolibarr Equipment Manager
 
-**Version 6.2.1** | Professionelle Anlagenverwaltung mit PWA, Checklisten & Wartungsplanung
+**Version 6.2.2** | Professionelle Anlagenverwaltung mit PWA, Checklisten & Wartungsplanung
 
 [![Dolibarr](https://img.shields.io/badge/Dolibarr-16.0%2B-blue.svg)](https://www.dolibarr.org)
 [![License](https://img.shields.io/badge/license-GPL--3.0-green.svg)](LICENSE)
@@ -11,6 +11,12 @@
 -----
 
 ## Features
+
+### NEU in v6.2.2: Übersichtliche PWA-Einstellungen, Versionsanzeige & Anleitung in der App
+
+- **Einstellungen in vier Bereichen** – ein Menü mit *Konto & Profil*, *Ansicht & Hinweise*, *App & Version* und *Daten* statt einer langen Seite; Zurück-Pfeil und Zurück-Geste führen zum Menü
+- **Version und Updates** – App-Version, Offline-Speicher (Service Worker), Cache-Version und Version auf dem Server auf einen Blick, dazu „Nach Updates suchen“ und „Jetzt aktualisieren“ (lädt die App-Dateien neu, Aufträge und nicht synchronisierte Einträge bleiben erhalten). Gibt es eine neue Version, zeigt die Auftragsübersicht beim Öffnen einige Sekunden einen Hinweis
+- **Anleitung in der App** – eine PDF-Anleitung für Techniker wird in den Moduleinstellungen (Reiter „PDF & Design“) hochgeladen und erscheint in der PWA unter *App & Version*; nach dem ersten Öffnen auch offline lesbar. Die Datei liegt nur auf dem eigenen Server, nicht im Modul
 
 ### NEU in v6.2.1: Einheitliche Spalten auf Rechnung, Angebot und Auftrag
 
@@ -376,6 +382,20 @@ chmod -R 755 equipmentmanager
 -----
 
 ## Changelog
+
+### v6.2.2 (2026-12-11)
+
+> **Update-Hinweis:** Modulordner ersetzen – kein Aus- und Einschalten nötig – und auf den Geräten die PWA einmal online öffnen (neuer Service Worker, Cache v71). Ab dieser Version meldet die PWA neue Versionen selbst. Optional die Techniker-Anleitung unter *Moduleinstellungen → PDF & Design → Anleitung in der PWA (PDF)* hochladen.
+
+**PWA – Einstellungen**
+- Menü mit vier Bereichen (Konto & Profil, Ansicht & Hinweise, App & Version, Daten); jeder Bereich als eigene Ansicht, zurück über den Pfeil oder die Zurück-Geste des Browsers; Bereiche ohne sichtbare Karten werden ausgeblendet; unter dem Menü steht die laufende Version
+- Neue Karte **Version**: Version der geladenen Seite, Version des aktiven Service Workers (neue Nachricht `GET_VERSION`), Cache-Namen und Version auf dem Server (gelesen aus `sw.js`, das der Service Worker dafür nie aus dem Cache beantwortet). „Jetzt aktualisieren“ löscht nur die App-Caches, aktiviert den neuen Service Worker und lädt neu – IndexedDB (Aufträge, ausstehende Änderungen) bleibt unberührt; ohne Verbindung wird nichts geändert. Über http (ohne Service Worker) erscheint ein Hinweis statt der Worker-Version
+- **Update-Hinweis** auf der Auftragsübersicht: kurz nach dem Laden (nur online) Versionsvergleich; bei neuer Version 8 Sekunden lang „Neue Version verfügbar – jetzt aktualisieren“ (antippbar), im Einstellungsmenü ein Abzeichen „Update“
+- Gemeinsame Logik in `pwa/update.js`. `pwa/sw.js` hat die neue Konstante `APP_VERSION`, die bei jedem Release der Modulversion entsprechen muss (sonst meldet die PWA dauerhaft ein Update)
+
+**Anleitung in der App**
+- Neuer Abschnitt *Anleitung in der PWA (PDF)* im Reiter „PDF & Design“: PDF hochladen (Prüfung auf PDF-Dateikopf), aktuelle Datei anzeigen, löschen. Ablage im Dokumentenverzeichnis unter `equipmentmanager/manual/anleitung.pdf`
+- PWA: Karte „Anleitung“ unter App & Version (nur sichtbar, wenn eine Datei hinterlegt ist), Vollbild-Ansicht mit Download-Knopf; die PDF wird auf dem Gerät gespeichert und bei einer neuen Fassung automatisch neu geladen. Neue API-Routen `manual` und `manual/info` (nur mit PWA-Token)
 
 ### v6.2.1 (2026-12-01)
 
@@ -945,6 +965,6 @@ GPL v3 oder höher
 
 -----
 
-**Current Version:** 6.2.1
+**Current Version:** 6.2.2
 **Released:** Dezember 2026
 **Compatibility:** Dolibarr 16.0+ (getestet mit 22.x bis 24.0)
