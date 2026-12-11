@@ -160,6 +160,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['test_login'])) {
 }
 
 $title = 'Einstellungen';
+// Module version of this page as rendered by the server (a cached page shows the version it was cached with)
+dol_include_once('/equipmentmanager/core/modules/modEquipmentManager.class.php');
+$eqmModule = new modEquipmentManager($db);
+$eqmVersion = $eqmModule->version;
 // Backend lives on the main Dolibarr domain (the PWA domain may only expose the PWA paths)
 $dolibarrUrl = DOL_MAIN_URL_ROOT.'/';
 $apiBase = dol_buildpath('/custom/equipmentmanager/api/index.php', 1);
@@ -547,17 +551,14 @@ if (isModEnabled('totp2fa')) {
         <div id="messageArea"></div>
 
         <nav class="card settings-menu" id="settingsMenu">
-            <button type="button" class="menu-item" data-group="konto"><span class="mi-icon">👤</span><span class="mi-text"><b>Konto</b><small>Anmeldung, Passwort, Zwei-Faktor</small></span><span class="mi-chev">›</span></button>
-            <button type="button" class="menu-item" data-group="profil"><span class="mi-icon">✍️</span><span class="mi-text"><b>Profil</b><small>Techniker-Unterschrift</small></span><span class="mi-chev">›</span></button>
-            <button type="button" class="menu-item" data-group="kalender"><span class="mi-icon">📅</span><span class="mi-text"><b>Kalender</b><small>Aufträge im Kalender abonnieren</small></span><span class="mi-chev">›</span></button>
-            <button type="button" class="menu-item" data-group="darstellung"><span class="mi-icon">🎨</span><span class="mi-text"><b>Darstellung</b><small>Hell, Dunkel, Automatisch</small></span><span class="mi-chev">›</span></button>
-            <button type="button" class="menu-item" data-group="benachrichtigungen"><span class="mi-icon">📧</span><span class="mi-text"><b>Benachrichtigungen</b><small>E-Mail-Optionen</small></span><span class="mi-chev">›</span></button>
-            <button type="button" class="menu-item" data-group="app"><span class="mi-icon">📲</span><span class="mi-text"><b>App</b><small>Version, Updates, Startbildschirm</small></span><span class="mi-badge" id="menuUpdateBadge" hidden>Update</span><span class="mi-chev">›</span></button>
+            <button type="button" class="menu-item" data-group="konto"><span class="mi-icon">👤</span><span class="mi-text"><b>Konto &amp; Profil</b><small>Anmeldung, Passwort, Unterschrift, Kalender</small></span><span class="mi-chev">›</span></button>
+            <button type="button" class="menu-item" data-group="ansicht"><span class="mi-icon">🎨</span><span class="mi-text"><b>Ansicht &amp; Hinweise</b><small>Design, E-Mail-Optionen</small></span><span class="mi-chev">›</span></button>
+            <button type="button" class="menu-item" data-group="app"><span class="mi-icon">📲</span><span class="mi-text"><b>App &amp; Version</b><small>Version, Updates, Startbildschirm</small></span><span class="mi-badge" id="menuUpdateBadge" hidden>Update</span><span class="mi-chev">›</span></button>
             <button type="button" class="menu-item" data-group="daten"><span class="mi-icon">🗄️</span><span class="mi-text"><b>Daten</b><small>Offline-Daten, Zurücksetzen</small></span><span class="mi-chev">›</span></button>
         </nav>
         <p class="menu-version" id="menuVersion"></p>
 
-        <div class="settings-group" data-group="konto" data-title="Konto" hidden>
+        <div class="settings-group" data-group="konto" data-title="Konto &amp; Profil" hidden>
 
         <div class="card">
             <h2>Login-Daten speichern</h2>
@@ -632,9 +633,6 @@ if (isModEnabled('totp2fa')) {
             <div id="totpContent"></div>
         </div>
 
-        </div>
-
-        <div class="settings-group" data-group="profil" data-title="Profil" hidden>
 
         <div class="card" id="signatureCard" style="display:none;">
             <h2>✍️ Techniker-Unterschrift</h2>
@@ -666,9 +664,6 @@ if (isModEnabled('totp2fa')) {
             </button>
         </div>
 
-        </div>
-
-        <div class="settings-group" data-group="kalender" data-title="Kalender" hidden>
 
         <div class="card" id="calendarCard" style="display:none;">
             <h2>📅 Kalender-Abo</h2>
@@ -680,7 +675,7 @@ if (isModEnabled('totp2fa')) {
 
         </div>
 
-        <div class="settings-group" data-group="darstellung" data-title="Darstellung" hidden>
+        <div class="settings-group" data-group="ansicht" data-title="Ansicht &amp; Hinweise" hidden>
 
         <div class="card">
             <h2>🎨 Design</h2>
@@ -703,9 +698,6 @@ if (isModEnabled('totp2fa')) {
             </p>
         </div>
 
-        </div>
-
-        <div class="settings-group" data-group="benachrichtigungen" data-title="Benachrichtigungen" hidden>
 
         <div class="card">
             <h2>📧 E-Mail</h2>
@@ -714,11 +706,12 @@ if (isModEnabled('totp2fa')) {
 
         </div>
 
-        <div class="settings-group" data-group="app" data-title="App" hidden>
+        <div class="settings-group" data-group="app" data-title="App &amp; Version" hidden>
 
         <div class="card" id="versionCard">
             <h2>ℹ️ Version</h2>
-            <div class="kv"><span>App-Version</span><b id="verApp">…</b></div>
+            <div class="kv"><span>App-Version</span><b id="verApp"><?php echo dol_escape_htmltag($eqmVersion); ?></b></div>
+            <div class="kv"><span>Offline-Speicher</span><b id="verSw">…</b></div>
             <div class="kv"><span>Cache-Version</span><b id="verCache">…</b></div>
             <div class="kv"><span>Version auf dem Server</span><b id="verServer">…</b></div>
             <p class="help-text" id="verStatus"></p>
@@ -1615,7 +1608,8 @@ if (isModEnabled('totp2fa')) {
 
         // ─── App version & update check ─────────────────────────────────────
         (function () {
-            const elApp = document.getElementById('verApp');
+            const PAGE_VERSION = <?php echo json_encode($eqmVersion); ?>;
+            const elSw = document.getElementById('verSw');
             const elCache = document.getElementById('verCache');
             const elServer = document.getElementById('verServer');
             const elStatus = document.getElementById('verStatus');
@@ -1661,9 +1655,13 @@ if (isModEnabled('totp2fa')) {
                 elStatus.textContent = 'Prüfe …';
                 const local = await runningVersion();
                 const names = await appCaches();
-                elApp.textContent = !local ? 'nicht installiert' : (local.version || 'älter als 6.2.2');
+                if (!window.isSecureContext) {
+                    elSw.textContent = 'nicht möglich (nur über https)';
+                } else {
+                    elSw.textContent = !local ? 'nicht eingerichtet' : (local.version || 'älter als 6.2.2');
+                }
                 elCache.textContent = names.length ? names.map(n => n.replace('equipmentmanager-', '')).sort().join(' · ') : '–';
-                menuVersion.textContent = local && local.version ? 'Version ' + local.version : '';
+                menuVersion.textContent = 'Version ' + PAGE_VERSION;
 
                 const server = await serverVersion();
                 btnCheck.disabled = false;
@@ -1675,7 +1673,9 @@ if (isModEnabled('totp2fa')) {
                     return;
                 }
                 elServer.textContent = server.version || '?';
-                const current = local && local.version === server.version && local.cache === server.cache && local.static === server.static;
+                // Current = this page and (if present) the offline copy match the server
+                const swCurrent = !local || (local.version === server.version && local.cache === server.cache && local.static === server.static);
+                const current = PAGE_VERSION === server.version && swCurrent;
                 btnUpdate.style.display = current ? 'none' : '';
                 badge.hidden = !!current;
                 elStatus.textContent = current
