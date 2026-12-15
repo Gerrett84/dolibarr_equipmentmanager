@@ -166,6 +166,9 @@ if (session_status() === PHP_SESSION_ACTIVE) {
     session_write_close();
 }
 
+// Columns added after activation (no module restart): before any query reads them
+InterventionDetail::ensureSchema($db);
+
 // Get JSON body for POST/PUT
 $input = json_decode(file_get_contents('php://input'), true);
 
@@ -531,6 +534,9 @@ function handleIntervention($method, $parts, $input) {
         if (file_exists($refDir . 'Abnahmeprotokoll_' . $refSafe . '.pdf')) {
             $attachments[] = 'Abnahmeprotokoll_' . $refSafe . '.pdf';
         }
+        if (file_exists($refDir . 'Fertigstellungsmitteilung_' . $refSafe . '.pdf')) {
+            $attachments[] = 'Fertigstellungsmitteilung_' . $refSafe . '.pdf';
+        }
 
         echo json_encode([
             'status'         => 'ok',
@@ -610,6 +616,9 @@ function handleIntervention($method, $parts, $input) {
         }
         if (file_exists($refPath . 'Abnahmeprotokoll_' . $refSafe . '.pdf')) {
             $candidates['Abnahmeprotokoll_' . $refSafe . '.pdf'] = $refPath . 'Abnahmeprotokoll_' . $refSafe . '.pdf';
+        }
+        if (file_exists($refPath . 'Fertigstellungsmitteilung_' . $refSafe . '.pdf')) {
+            $candidates['Fertigstellungsmitteilung_' . $refSafe . '.pdf'] = $refPath . 'Fertigstellungsmitteilung_' . $refSafe . '.pdf';
         }
 
         // Filter by user selection (if provided); null/empty = attach all
@@ -1414,7 +1423,7 @@ function getInterventionEquipment($intervention_id) {
     $sql .= " d.rowid as detail_id, d.work_done, d.issues_found, d.recommendations,";
     $sql .= " d.notes, d.work_date, d.work_start_time, d.work_end_time, d.work_duration,";
     $sql .= " d.commissioning_done, d.commissioning_date, d.commissioning_note,";
-    $sql .= " d.acceptance_done, d.acceptance_date, d.acceptance_defect_free, d.acceptance_note,";
+    $sql .= " d.acceptance_done, d.acceptance_date, d.acceptance_defect_free, d.acceptance_note, d.completion_notice,";
     $sql .= " d.instruction_done, d.testbook_handed";
     $sql .= " FROM ".MAIN_DB_PREFIX."equipmentmanager_intervention_link l";
     $sql .= " JOIN ".MAIN_DB_PREFIX."equipmentmanager_equipment e ON e.rowid = l.fk_equipment";
@@ -1476,6 +1485,7 @@ function getInterventionEquipment($intervention_id) {
                     'acceptance_date' => $obj->acceptance_date,
                     'acceptance_defect_free' => (int)$obj->acceptance_defect_free,
                     'acceptance_note' => $obj->acceptance_note,
+                    'completion_notice' => (int)$obj->completion_notice,
                     'instruction_done' => (int)$obj->instruction_done,
                     'testbook_handed' => (int)$obj->testbook_handed
                 ];
@@ -1625,6 +1635,7 @@ function handleDetail($method, $parts, $input) {
                 'acceptance_date' => $entry->acceptance_date ? dol_print_date($entry->acceptance_date, 'dayrfc') : null,
                 'acceptance_defect_free' => (int)$entry->acceptance_defect_free,
                 'acceptance_note' => $entry->acceptance_note,
+                'completion_notice' => (int)$entry->completion_notice,
                 'instruction_done' => (int)$entry->instruction_done,
                 'testbook_handed' => (int)$entry->testbook_handed
             ];
@@ -1728,6 +1739,8 @@ function handleDetail($method, $parts, $input) {
         $detail->acceptance_date = !empty($input['acceptance_date']) ? strtotime($input['acceptance_date']) : null;
         $detail->acceptance_defect_free = (int)($input['acceptance_defect_free'] ?? 1);
         $detail->acceptance_note = $input['acceptance_note'] ?? '';
+        // Completion notice replaces the on-site acceptance, never both
+        $detail->completion_notice = ($detail->acceptance_done || $detail->acceptance_note !== '') ? 0 : (int)!empty($input['completion_notice']);
         $detail->instruction_done = (int)($input['instruction_done'] ?? 0);
         $detail->testbook_handed = (int)($input['testbook_handed'] ?? 0);
         }
@@ -2809,435 +2822,17 @@ function getInterventionDocuments($fichinter) {
  * @return string|false PDF filename on success, false on failure
  */
 function generateAcceptanceProtocol($fichinter, $user) {
-    global $db, $conf, $langs, $mysoc;
+    global $db, $langs;
 
-    require_once DOL_DOCUMENT_ROOT.'/core/lib/pdf.lib.php';
-    require_once DOL_DOCUMENT_ROOT.'/contact/class/contact.class.php';
-    dol_include_once('/equipmentmanager/class/equipment.class.php');
-
-    $outputlangs = $langs;
-    $outputlangs->loadLangs(array("main", "interventions", "companies", "equipmentmanager@equipmentmanager"));
-
-    // Check if there is Montage equipment (or legacy Service equipment with stored acceptance data)
-    $sql = "SELECT e.rowid, e.equipment_number, e.label, e.equipment_type, e.serial_number,";
-    $sql .= " e.location_note, e.manufacturer,";
-    $sql .= " d.commissioning_done, d.commissioning_date, d.commissioning_note,";
-    $sql .= " d.acceptance_done, d.acceptance_date, d.acceptance_defect_free, d.acceptance_note,";
-    $sql .= " d.instruction_done, d.testbook_handed";
-    $sql .= " FROM ".MAIN_DB_PREFIX."equipmentmanager_intervention_link l";
-    $sql .= " JOIN ".MAIN_DB_PREFIX."equipmentmanager_equipment e ON e.rowid = l.fk_equipment";
-    $sql .= " LEFT JOIN ".MAIN_DB_PREFIX."equipmentmanager_intervention_detail d";
-    $sql .= "   ON d.fk_intervention = l.fk_intervention AND d.fk_equipment = l.fk_equipment";
-    $sql .= " WHERE l.fk_intervention = ".(int)$fichinter->id;
-    // Service rows only match if acceptance data was stored before it became Montage-only:
-    // existing protocols must stay reproducible
-    $sql .= " AND l.link_type IN ('service', 'montage')";
-    $sql .= " AND (d.commissioning_done = 1 OR d.acceptance_done = 1)";
-    $sql .= " ORDER BY e.equipment_number";
-
-    $resql = $db->query($sql);
-    $equipmentList = [];
-    if ($resql) {
-        while ($obj = $db->fetch_object($resql)) {
-            $equipmentList[] = $obj;
-        }
+    // Same letterhead as the completion notice (class/pdf_emletter.class.php)
+    dol_include_once('/equipmentmanager/class/pdf_acceptanceprotocol.class.php');
+    $generator = new pdf_acceptanceprotocol($db);
+    $file = $generator->write_file($fichinter, $user, $langs);
+    if ($file === false) {
+        dol_syslog('generateAcceptanceProtocol: '.$generator->error, LOG_ERR);
     }
 
-    if (empty($equipmentList)) {
-        return false;
-    }
-
-    // Get object address (Objektadresse, via linked equipment's fk_address)
-    $objectAddress = Equipment::getObjectAddressForDocument($db, 'fichinter', $fichinter->id);
-
-    // Get equipment type labels
-    $typeLabels = Equipment::getEquipmentTypesTranslated($db, $langs);
-
-    // Create PDF
-    $pdf = pdf_getInstance();
-    if (class_exists('TCPDF')) {
-        $pdf->setPrintHeader(false);
-        $pdf->setPrintFooter(false);
-    }
-    $pdf->SetCreator("Dolibarr ".DOL_VERSION);
-    $pdf->SetAuthor($mysoc->name);
-    $pdf->SetTitle("Abnahmeprotokoll ".$fichinter->ref);
-    $pdf->SetMargins(15, 15, 15);
-    $pdf->SetAutoPageBreak(true, 25);
-    $pdf->AddPage();
-
-    $default_font_size = 9;
-    $pageWidth = $pdf->getPageWidth();
-    $contentWidth = $pageWidth - 30;
-    $leftMargin = 15;
-
-    // Logo
-    $posy = 15;
-    $logo = $conf->mycompany->dir_output.'/logos/'.$mysoc->logo;
-    if ($mysoc->logo && file_exists($logo)) {
-        $height = pdf_getHeightForLogo($logo);
-        $pdf->Image($logo, $leftMargin, $posy, 0, $height);
-        $posy += $height + 5;
-    } else {
-        $posy += 5;
-    }
-
-    // Company name
-    $pdf->SetFont('', 'B', $default_font_size + 2);
-    $pdf->SetXY($leftMargin, $posy);
-    $pdf->Cell(0, 6, $outputlangs->convToOutputCharset($mysoc->name), 0, 1, 'L');
-    $posy += 8;
-
-    // Header (gray box like checklist)
-    $pdf->SetFont('', 'B', $default_font_size + 4);
-    $pdf->SetXY($leftMargin, $posy);
-    $pdf->SetFillColor(240, 240, 240);
-    $pdf->Cell($contentWidth, 10, "Inbetriebnahme- und Abnahmeprotokoll", 1, 1, 'C', true);
-    $posy += 12;
-
-    // Intervention ref (left) and Date (right)
-    $pdf->SetFont('', '', $default_font_size - 1);
-    $pdf->SetXY($leftMargin, $posy);
-    $pdf->Cell(50, 5, "Serviceauftrag: ".$fichinter->ref, 0, 0, 'L');
-    $pdf->Cell(0, 5, "Datum: ".dol_print_date(dol_now(), 'day'), 0, 1, 'R');
-    $posy += 9;
-
-    // Customer / Object Address columns with box
-    $colWidth = ($contentWidth / 2) - 3;
-    $boxStartY = $posy;
-
-    // Draw background box for addresses
-    $addressBoxHeight = 28;
-    $pdf->SetDrawColor(200, 200, 200);
-    $pdf->SetFillColor(250, 250, 250);
-    $pdf->Rect($leftMargin, $boxStartY, $contentWidth, $addressBoxHeight, 'DF');
-
-    $posy += 3;
-
-    // Headers inside box
-    $pdf->SetFont('', 'B', $default_font_size);
-    $pdf->SetXY($leftMargin + 3, $posy);
-    $pdf->Cell($colWidth - 6, 5, "Auftraggeber:", 0, 0, 'L');
-    $pdf->SetX($leftMargin + $colWidth + 3);
-    $pdf->Cell($colWidth - 6, 5, "Objektadresse:", 0, 1, 'L');
-    $posy += 6;
-
-    $pdf->SetFont('', '', $default_font_size - 1);
-
-    // Customer details (left)
-    $pdf->SetXY($leftMargin + 3, $posy);
-    if ($fichinter->thirdparty) {
-        $pdf->Cell($colWidth - 6, 4, $fichinter->thirdparty->name, 0, 1, 'L');
-        if ($fichinter->thirdparty->address) {
-            $pdf->SetX($leftMargin + 3);
-            $pdf->Cell($colWidth - 6, 4, $fichinter->thirdparty->address, 0, 1, 'L');
-        }
-        if ($fichinter->thirdparty->zip || $fichinter->thirdparty->town) {
-            $pdf->SetX($leftMargin + 3);
-            $pdf->Cell($colWidth - 6, 4, trim($fichinter->thirdparty->zip.' '.$fichinter->thirdparty->town), 0, 1, 'L');
-        }
-    }
-
-    // Object address (right)
-    $pdf->SetXY($leftMargin + $colWidth + 3, $posy);
-    if ($objectAddress) {
-        // Name
-        if (!empty($objectAddress->name)) {
-            $pdf->Cell($colWidth - 6, 4, $objectAddress->name, 0, 1, 'L');
-            $pdf->SetX($leftMargin + $colWidth + 3);
-        }
-        if ($objectAddress->address) {
-            $pdf->Cell($colWidth - 6, 4, $objectAddress->address, 0, 1, 'L');
-            $pdf->SetX($leftMargin + $colWidth + 3);
-        }
-        if ($objectAddress->zip || $objectAddress->town) {
-            $pdf->Cell($colWidth - 6, 4, trim($objectAddress->zip.' '.$objectAddress->town), 0, 1, 'L');
-        }
-    } else {
-        $pdf->Cell($colWidth - 6, 4, "-", 0, 1, 'L');
-    }
-
-    $pdf->SetY($boxStartY + $addressBoxHeight + 5);
-
-    // Equipment list
-    $equipmentCount = count($equipmentList);
-    $equipmentIndex = 0;
-    $rowHeight = 5;
-    $headerHeight = 6;
-    $fixedBoxHeight = $headerHeight + ($rowHeight * 4);
-    $halfWidth = ($contentWidth / 2) - 2;
-
-    foreach ($equipmentList as $eq) {
-        $equipmentIndex++;
-
-        if ($pdf->GetY() > 190) {
-            $pdf->AddPage();
-        }
-
-        $typeLabel = isset($typeLabels[$eq->equipment_type]) ? $typeLabels[$eq->equipment_type] : $eq->equipment_type;
-
-        $pdf->SetDrawColor(0, 0, 0);
-        $pdf->SetLineWidth(0.3);
-        $pdf->SetFillColor(230, 230, 230);
-        $pdf->SetFont('', 'B', $default_font_size);
-        $pdf->Cell(0, 6, $eq->equipment_number." - ".$eq->label, 1, 1, 'L', true);
-
-        $pdf->SetFillColor(245, 245, 245);
-        $pdf->SetFont('', '', $default_font_size - 1);
-        $details = "Typ: ".$typeLabel;
-        if (!empty($eq->serial_number)) $details .= "  |  S/N: ".$eq->serial_number;
-        if (!empty($eq->manufacturer)) $details .= "  |  Hersteller: ".$eq->manufacturer;
-        if (!empty($eq->location_note)) $details .= "  |  Standort: ".$eq->location_note;
-        $pdf->Cell(0, 5, $details, 'LRB', 1, 'L', true);
-        $pdf->SetLineWidth(0.2);
-        $pdf->Ln(1);
-
-        $boxStartY = $pdf->GetY();
-        $rightX = $leftMargin + $halfWidth + 4;
-        $accDefectFree = (int)$eq->acceptance_defect_free;
-        $accNote = $eq->acceptance_note ?: '';
-        $ibnNote = $eq->commissioning_done ? '' : ($eq->commissioning_note ?: '-');
-
-        // Pre-measure note heights for dynamic box sizing
-        $pdf->SetFont('', '', $default_font_size - 1);
-        $noteW = $halfWidth - 4;
-        $ibnNoteH = (!empty($ibnNote)) ? max($rowHeight, $pdf->getStringHeight($noteW, $ibnNote)) : $rowHeight;
-        $accNoteH  = (!empty($accNote))  ? max($rowHeight, $pdf->getStringHeight($noteW, $accNote))  : $rowHeight;
-
-        $leftRows = $headerHeight + $rowHeight + $rowHeight + $ibnNoteH + $rowHeight;
-        if (!$eq->acceptance_done) {
-            $rightRows = $headerHeight + $rowHeight + $rowHeight + $accNoteH + $rowHeight;
-        } elseif (!$accDefectFree) {
-            $rightRows = $headerHeight + $rowHeight + $rowHeight + $rowHeight + $accNoteH + $rowHeight;
-        } elseif (!empty($accNote)) {
-            $rightRows = $headerHeight + $rowHeight + $rowHeight + $rowHeight + $accNoteH + $rowHeight;
-        } else {
-            $rightRows = $headerHeight + $rowHeight * 4;
-        }
-        $eqBoxHeight = max($leftRows, $rightRows);
-
-        // LEFT: Inbetriebnahme
-        $pdf->SetXY($leftMargin, $boxStartY);
-        $pdf->SetFont('', 'B', $default_font_size - 1);
-        $pdf->Cell($halfWidth, $headerHeight, "Inbetriebnahme", 1, 1, 'L');
-
-        $pdf->SetX($leftMargin);
-        $pdf->SetFont('', 'B', $default_font_size - 1);
-        $pdf->Cell(18, $rowHeight, "Erfolgt:", 'L', 0, 'L');
-        $pdf->SetFont('', '', $default_font_size - 1);
-        $pdf->Cell($halfWidth - 18, $rowHeight, $eq->commissioning_done ? "Ja" : "Nein", 'R', 1, 'L');
-
-        $pdf->SetX($leftMargin);
-        if ($eq->commissioning_done) {
-            $dateStr = $eq->commissioning_date ? dol_print_date($db->jdate($eq->commissioning_date), 'day') : '-';
-            $pdf->SetFont('', 'B', $default_font_size - 1);
-            $pdf->Cell(18, $rowHeight, "Datum:", 'L', 0, 'L');
-            $pdf->SetFont('', '', $default_font_size - 1);
-            $pdf->Cell($halfWidth - 18, $rowHeight, $dateStr, 'R', 1, 'L');
-        } else {
-            $pdf->SetFont('', 'B', $default_font_size - 1);
-            $pdf->Cell($halfWidth, $rowHeight, "Bemerkung:", 'LR', 1, 'L');
-            $pdf->SetFont('', '', $default_font_size - 1);
-        }
-
-        $pdf->SetX($leftMargin);
-        $pdf->SetFont('', '', $default_font_size - 1);
-        if ($eq->commissioning_done) {
-            $pdf->Cell($halfWidth, $rowHeight, "", 'LR', 1, 'L');
-        } else {
-            $noteY = $pdf->GetY();
-            $pdf->MultiCell($halfWidth, $rowHeight, $outputlangs->convToOutputCharset($ibnNote), 'LR', 'L', false, 1, $leftMargin, $noteY, true, 0, false, true, 0, 'T');
-        }
-
-        $leftEndY = $pdf->GetY();
-        $leftRemaining = ($boxStartY + $eqBoxHeight) - $leftEndY;
-        if ($leftRemaining > 0.5) {
-            $pdf->SetX($leftMargin);
-            $pdf->Cell($halfWidth, $leftRemaining, "", 'LRB', 1, 'L');
-        } else {
-            $pdf->Line($leftMargin, $boxStartY + $eqBoxHeight, $leftMargin + $halfWidth, $boxStartY + $eqBoxHeight);
-            $pdf->SetY($boxStartY + $eqBoxHeight);
-        }
-
-        // RIGHT: Abnahme
-        $pdf->SetXY($rightX, $boxStartY);
-        $pdf->SetFont('', 'B', $default_font_size - 1);
-        $pdf->Cell($halfWidth, $headerHeight, "Abnahme", 1, 1, 'L');
-
-        $pdf->SetX($rightX);
-        $pdf->SetFont('', 'B', $default_font_size - 1);
-        $pdf->Cell(18, $rowHeight, "Erfolgt:", 'L', 0, 'L');
-        $pdf->SetFont('', '', $default_font_size - 1);
-        $pdf->Cell($halfWidth - 18, $rowHeight, $eq->acceptance_done ? "Ja" : "Nein", 'R', 1, 'L');
-
-        if ($eq->acceptance_done) {
-            $dateStr = $eq->acceptance_date ? dol_print_date($db->jdate($eq->acceptance_date), 'day') : '-';
-            $pdf->SetX($rightX);
-            $pdf->SetFont('', 'B', $default_font_size - 1);
-            $pdf->Cell(18, $rowHeight, "Datum:", 'L', 0, 'L');
-            $pdf->SetFont('', '', $default_font_size - 1);
-            $pdf->Cell($halfWidth - 18, $rowHeight, $dateStr, 'R', 1, 'L');
-
-            if (!$accDefectFree) {
-                $pdf->SetX($rightX);
-                $pdf->SetFont('', 'B', $default_font_size - 1);
-                $pdf->Cell($halfWidth, $rowHeight, "Abnahme mit folgenden Mängeln:", 'LR', 1, 'L');
-                $pdf->SetFont('', '', $default_font_size - 1);
-                $pdf->SetX($rightX);
-                $noteY = $pdf->GetY();
-                $pdf->MultiCell($halfWidth, $rowHeight, $outputlangs->convToOutputCharset($accNote ?: '-'), 'LR', 'L', false, 1, $rightX, $noteY, true, 0, false, true, 0, 'T');
-            } elseif (!empty($accNote)) {
-                $pdf->SetX($rightX);
-                $pdf->SetFont('', 'B', $default_font_size - 1);
-                $pdf->Cell($halfWidth, $rowHeight, "Bemerkung:", 'LR', 1, 'L');
-                $pdf->SetFont('', '', $default_font_size - 1);
-                $pdf->SetX($rightX);
-                $noteY = $pdf->GetY();
-                $pdf->MultiCell($halfWidth, $rowHeight, $outputlangs->convToOutputCharset($accNote), 'LR', 'L', false, 1, $rightX, $noteY, true, 0, false, true, 0, 'T');
-            } else {
-                $pdf->SetX($rightX);
-                $pdf->Cell($halfWidth, $rowHeight, "", 'LR', 1, 'L');
-            }
-        } else {
-            $pdf->SetX($rightX);
-            $pdf->SetFont('', 'B', $default_font_size - 1);
-            $pdf->Cell($halfWidth, $rowHeight, "Wesentliche Mängel:", 'LR', 1, 'L');
-            $pdf->SetFont('', '', $default_font_size - 1);
-            $pdf->SetX($rightX);
-            $noteY = $pdf->GetY();
-            $pdf->MultiCell($halfWidth, $rowHeight, $outputlangs->convToOutputCharset($accNote ?: '-'), 'LR', 'L', false, 1, $rightX, $noteY, true, 0, false, true, 0, 'T');
-        }
-
-        $rightEndY = $pdf->GetY();
-        $rightRemaining = ($boxStartY + $eqBoxHeight) - $rightEndY;
-        if ($rightRemaining > 0.5) {
-            $pdf->SetX($rightX);
-            $pdf->Cell($halfWidth, $rightRemaining, "", 'LRB', 1, 'L');
-        } else {
-            $pdf->Line($rightX, $boxStartY + $eqBoxHeight, $rightX + $halfWidth, $boxStartY + $eqBoxHeight);
-            $pdf->SetY($boxStartY + $eqBoxHeight);
-        }
-
-        $pdf->SetY($boxStartY + $eqBoxHeight + 1);
-
-        $pdf->SetFont('', '', $default_font_size - 1);
-        $checkYes = "[X]";
-        $checkNo = "[  ]";
-        $instruction = $eq->instruction_done ? $checkYes : $checkNo;
-        $testbook = $eq->testbook_handed ? $checkYes : $checkNo;
-        $pdf->Cell($halfWidth, 5, $instruction." Einweisung erfolgt", 1, 0, 'L');
-        $pdf->Cell(4, 5, "", 0, 0);
-        $pdf->Cell($halfWidth, 5, $testbook." Prüfbuch übergeben", 1, 1, 'L');
-
-        if ($equipmentIndex < $equipmentCount) {
-            $pdf->Ln(4);
-            $pdf->SetDrawColor(180, 180, 180);
-            $pdf->SetLineWidth(0.3);
-            $pdf->Line($leftMargin, $pdf->GetY(), $leftMargin + $contentWidth, $pdf->GetY());
-            $pdf->SetDrawColor(0, 0, 0);
-            $pdf->SetLineWidth(0.2);
-            $pdf->Ln(4);
-        } else {
-            $pdf->Ln(2);
-        }
-    }
-
-    // Signature section
-    $pdf->SetAutoPageBreak(false);
-    $signatureStartY = 240;
-
-    if ($pdf->GetY() > $signatureStartY - 5) {
-        $pdf->AddPage();
-    }
-
-    $pdf->SetY($signatureStartY);
-
-    $signatureFile = null;
-    $signatureDir = $conf->ficheinter->dir_output.'/'.$fichinter->ref.'/signatures';
-    if (is_dir($signatureDir)) {
-        $files = scandir($signatureDir);
-        foreach ($files as $file) {
-            if (preg_match('/_signature\.png$/', $file)) {
-                $signatureFile = $signatureDir.'/'.$file;
-                break;
-            }
-        }
-    }
-
-    $techSignatureFile = null;
-    $techFile = DOL_DATA_ROOT.'/equipmentmanager/signatures/user_'.$user->id.'.png';
-    if (file_exists($techFile)) {
-        $techSignatureFile = $techFile;
-    }
-
-    $boxWidth = ($contentWidth / 2) - 5;
-    $boxHeight = 25;
-    $curY = $pdf->GetY();
-
-    $pdf->SetFont('', 'B', $default_font_size - 1);
-    $pdf->SetXY($leftMargin, $curY);
-    $pdf->Cell($boxWidth, 5, "Techniker: ".$user->getFullName($langs), 0, 1);
-    $pdf->SetLineWidth(0.3);
-    $pdf->Rect($leftMargin, $curY + 5, $boxWidth, $boxHeight);
-
-    if ($techSignatureFile) {
-        $pdf->Image($techSignatureFile, $leftMargin + 2, $curY + 7, $boxWidth - 4, $boxHeight - 6, '', '', '', false, 300, '', false, false, 0, 'CM');
-    }
-
-    $signerName = '';
-    $sqlSigner = "SELECT online_sign_name FROM ".MAIN_DB_PREFIX."fichinter WHERE rowid = ".(int)$fichinter->id;
-    $resSigner = $db->query($sqlSigner);
-    if ($resSigner && $objSigner = $db->fetch_object($resSigner)) {
-        $signerName = $objSigner->online_sign_name;
-    }
-
-    $pdf->SetFont('', 'B', $default_font_size - 1);
-    $pdf->SetXY($leftMargin + $boxWidth + 10, $curY);
-    $customerLabel = "Auftraggeber:";
-    if (!empty($signerName)) {
-        $customerLabel .= " ".$signerName;
-    }
-    $pdf->Cell($boxWidth, 5, $customerLabel, 0, 1);
-    $pdf->Rect($leftMargin + $boxWidth + 10, $curY + 5, $boxWidth, $boxHeight);
-
-    if ($signatureFile && file_exists($signatureFile)) {
-        $pdf->Image($signatureFile, $leftMargin + $boxWidth + 12, $curY + 7, $boxWidth - 4, $boxHeight - 6, '', '', '', false, 300, '', false, false, 0, 'CM');
-    }
-
-    $ortText = '';
-    if ($objectAddress && !empty($objectAddress->town)) {
-        $ortText = $objectAddress->town;
-    } elseif ($fichinter->thirdparty && !empty($fichinter->thirdparty->town)) {
-        $ortText = $fichinter->thirdparty->town;
-    }
-    $pdf->SetY($curY + $boxHeight + 6);
-    $pdf->SetFont('', '', $default_font_size - 1);
-    $pdf->Cell(0, 5, $ortText.", ".dol_print_date(dol_now(), 'day'), 0, 1);
-
-    // Save PDF
-    $pdfFilename = "Abnahmeprotokoll_".$fichinter->ref.".pdf";
-    $docDir = $conf->ficheinter->dir_output.'/'.$fichinter->ref;
-    if (!is_dir($docDir)) {
-        dol_mkdir($docDir);
-    }
-    $pdfPath = $docDir.'/'.$pdfFilename;
-
-    $pdfContent = $pdf->Output($pdfFilename, 'S');
-    file_put_contents($pdfPath, $pdfContent);
-
-    if (file_exists($pdfPath)) {
-        // Clean up old PROV-named acceptance protocol files (left over from before intervention was validated)
-        $oldFiles = glob($docDir.'/Abnahmeprotokoll_*.pdf');
-        if (is_array($oldFiles)) {
-            foreach ($oldFiles as $oldFile) {
-                if (basename($oldFile) !== $pdfFilename) {
-                    @unlink($oldFile);
-                }
-            }
-        }
-        return $pdfFilename;
-    }
-    return false;
+    return $file ? basename($file) : false;
 }
 
 /**

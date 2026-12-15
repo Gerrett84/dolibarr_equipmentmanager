@@ -120,6 +120,12 @@ class ActionsEquipmentManager
             $filesToAttach[] = $abnahmeprotokoll;
         }
 
+        // Add Fertigstellungsmitteilung PDF if exists (completion notice, no on-site acceptance)
+        $completionNotice = $dir.'/Fertigstellungsmitteilung_'.$objectref.'.pdf';
+        if (file_exists($completionNotice)) {
+            $filesToAttach[] = $completionNotice;
+        }
+
         // Merge with existing fileinit (keep intervention PDF if already there)
         if (!empty($object->param['fileinit']) && is_array($object->param['fileinit'])) {
             foreach ($object->param['fileinit'] as $existingFile) {

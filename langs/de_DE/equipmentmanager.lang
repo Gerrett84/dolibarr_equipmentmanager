@@ -987,3 +987,13 @@ OutlookEventCustomer=Kunde
 OutlookEventObject=Objekt
 OutlookEventTechnicians=Techniker
 OutlookEventFooter=Automatisch aus Dolibarr übertragen. Bitte Termin und Inhalt in Dolibarr ändern – Änderungen in Outlook werden beim nächsten Update des Auftrags überschrieben.
+
+# Completion notice (Fertigstellungsmitteilung) instead of an on-site acceptance (v6.3)
+CompletionNotice=Fertigstellungsmitteilung
+CompletionNoticeServiceOrder=Serviceauftrag
+CompletionNoticeOrderRef=Auftragsnummer
+CompletionNoticeSerials=Seriennummern der %s
+CompletionNoticeNoSignature=Dieses Schreiben wurde maschinell erstellt und gilt daher ohne Unterschrift.
+CompletionNoticeText=Text der Fertigstellungsmitteilung
+CompletionNoticeTextHelp=Wird erzeugt, wenn der Techniker bei einer Montage „Fertigstellungsmitteilung“ statt „Abnahme durchführen“ wählt (niemand vor Ort ist abnahmeberechtigt). Kopf und Fußzeile kommen wie bei Angeboten und Rechnungen aus Dolibarr. Absätze durch eine Leerzeile trennen, {company} wird durch den Firmennamen ersetzt. Leer lassen für den Standardtext.
+AcceptanceProtocolTitle=Inbetriebnahme- und Abnahmeprotokoll
