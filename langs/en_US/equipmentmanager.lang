@@ -436,3 +436,13 @@ OutlookEventCustomer=Customer
 OutlookEventObject=Site
 OutlookEventTechnicians=Technicians
 OutlookEventFooter=Transferred automatically from Dolibarr. Please change date and content in Dolibarr - changes made in Outlook are overwritten the next time the order is updated.
+
+# Completion notice (Fertigstellungsmitteilung) instead of an on-site acceptance (v6.3)
+CompletionNotice=Completion notice
+CompletionNoticeServiceOrder=Service order
+CompletionNoticeOrderRef=Order number
+CompletionNoticeSerials=Serial numbers of %s
+CompletionNoticeNoSignature=This letter was generated automatically and is valid without signature.
+CompletionNoticeText=Completion notice text
+CompletionNoticeTextHelp=Generated when the technician chooses "Completion notice" instead of "Perform acceptance" on an installation (nobody on site may accept the work). Header and footer come from Dolibarr, like quotes and invoices. Separate paragraphs with a blank line; {company} is replaced by the company name. Leave empty for the default text.
+AcceptanceProtocolTitle=Commissioning and acceptance protocol

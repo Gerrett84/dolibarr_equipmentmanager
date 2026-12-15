@@ -2621,32 +2621,40 @@ $pwaLogoOpaque = ($pwaLogo && $pwaLogo['opaque']);
                         <div id="commissioningAcceptanceSection" style="margin-top:16px; padding:12px; background:var(--bg-secondary); border-radius:8px;">
                             <h4 style="margin:0 0 12px 0; font-size:14px; color:var(--text-muted);">Inbetriebnahme & Abnahme</h4>
 
-                            <!-- Commissioning (Inbetriebnahme) -->
-                            <div class="form-group" style="margin-bottom:16px; padding-bottom:12px; border-bottom:1px solid var(--border-color);">
+                            <div class="form-group" style="margin-bottom:0;">
+                                <!-- Completion notice instead of an acceptance (v6.3): nobody on site may accept -->
                                 <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-weight:bold;">
-                                    <input type="checkbox" id="entryCommissioningDone" style="width:20px; height:20px;">
-                                    <span>Inbetriebnahme erfolgt</span>
+                                    <input type="checkbox" id="entryCompletionNotice" style="width:20px; height:20px; flex-shrink:0;">
+                                    <span>Fertigstellungsmitteilung <span style="font-weight:normal; font-size:12px; color:var(--text-muted);">(niemand vor Ort abnahmeberechtigt)</span></span>
                                 </label>
-                                <div id="commissioningDateRow" style="display:none; margin-top:8px;">
-                                    <label class="form-label" style="font-size:12px;">Erfolgt am:</label>
-                                    <input type="date" class="form-input" id="entryCommissioningDate" style="width:100%;">
+                                <div id="completionNoticeHint" style="display:none; margin-top:6px; margin-left:28px; font-size:12px; color:var(--text-muted);">
+                                    Beim Freigeben entsteht eine Fertigstellungsmitteilung an den Auftraggeber. Vorschau nach dem Speichern über „Mitteilung“ unten; nach dem Freigeben liegt sie unter „Dokumente“ und wird beim E-Mail-Versand angehängt.
                                 </div>
-                                <div id="commissioningNoteRow" style="display:none; margin-top:8px;">
-                                    <label class="form-label" style="font-size:12px;">Bemerkung:</label>
-                                    <textarea class="form-textarea" id="entryCommissioningNote" rows="2" placeholder="Grund warum nicht durchgeführt"></textarea>
-                                </div>
-                            </div>
 
-                            <!-- Acceptance (Abnahme) -->
-                            <div class="form-group" style="margin-bottom:16px; padding-bottom:12px; border-bottom:1px solid var(--border-color);">
                                 <!-- Parent: Doing acceptance at all? -->
-                                <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-weight:bold;">
+                                <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-weight:bold; margin-top:12px;">
                                     <input type="checkbox" id="entryDoingAcceptance" style="width:20px; height:20px;">
                                     <span>Abnahme durchführen</span>
                                 </label>
 
-                                <!-- Sub-section: Acceptance details (shown when doing acceptance) -->
+                                <!-- Everything else only when the acceptance is done on site (v6.3) -->
                                 <div id="acceptanceDetailsRow" style="display:none; margin-top:12px; margin-left:28px; padding:10px; background:var(--bg-tertiary); border-radius:6px;">
+                                    <!-- Commissioning (Inbetriebnahme) -->
+                                    <div style="margin-bottom:10px; padding-bottom:10px; border-bottom:1px solid var(--border-color);">
+                                        <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-weight:bold;">
+                                            <input type="checkbox" id="entryCommissioningDone" style="width:20px; height:20px;">
+                                            <span>Inbetriebnahme erfolgt</span>
+                                        </label>
+                                        <div id="commissioningDateRow" style="display:none; margin-top:8px;">
+                                            <label class="form-label" style="font-size:12px;">Erfolgt am:</label>
+                                            <input type="date" class="form-input" id="entryCommissioningDate" style="width:100%;">
+                                        </div>
+                                        <div id="commissioningNoteRow" style="display:none; margin-top:8px;">
+                                            <label class="form-label" style="font-size:12px;">Bemerkung:</label>
+                                            <textarea class="form-textarea" id="entryCommissioningNote" rows="2" placeholder="Grund warum nicht durchgeführt"></textarea>
+                                        </div>
+                                    </div>
+
                                     <!-- Success checkbox -->
                                     <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-weight:bold; color:#2e7d32;">
                                         <input type="checkbox" id="entryAcceptanceDone" style="width:20px; height:20px;">
@@ -2678,19 +2686,19 @@ $pwaLogoOpaque = ($pwaLogo && $pwaLogo['opaque']);
                                         </label>
                                         <textarea class="form-textarea" id="entryAcceptanceDefects" rows="3" placeholder="Mängelbeschreibung (Pflichtfeld bei nicht erfolgter Abnahme)" style="border-color:#d32f2f;"></textarea>
                                     </div>
-                                </div>
-                            </div>
 
-                            <!-- Instruction & Testbook -->
-                            <div class="form-group" style="margin-bottom:0;">
-                                <label style="display:flex; align-items:center; gap:8px; cursor:pointer; margin-bottom:8px;">
-                                    <input type="checkbox" id="entryInstructionDone" style="width:20px; height:20px;">
-                                    <span>Einweisung erfolgt</span>
-                                </label>
-                                <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
-                                    <input type="checkbox" id="entryTestbookHanded" style="width:20px; height:20px;">
-                                    <span>Prüfbuch übergeben</span>
-                                </label>
+                                    <!-- Instruction & Testbook -->
+                                    <div style="margin-top:10px; padding-top:10px; border-top:1px solid var(--border-color);">
+                                        <label style="display:flex; align-items:center; gap:8px; cursor:pointer; margin-bottom:8px;">
+                                            <input type="checkbox" id="entryInstructionDone" style="width:20px; height:20px;">
+                                            <span>Einweisung erfolgt</span>
+                                        </label>
+                                        <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
+                                            <input type="checkbox" id="entryTestbookHanded" style="width:20px; height:20px;">
+                                            <span>Prüfbuch übergeben</span>
+                                        </label>
+                                    </div>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -2760,6 +2768,10 @@ $pwaLogoOpaque = ($pwaLogo && $pwaLogo['opaque']);
         <button class="nav-item" id="navAcceptanceProtocol" style="display:none;">
             <span class="nav-icon">📋</span>
             <span>Abnahme</span>
+        </button>
+        <button class="nav-item" id="navCompletionNotice" style="display:none;">
+            <span class="nav-icon">📨</span>
+            <span>Mitteilung</span>
         </button>
         <button class="nav-item" data-view="viewSignature" id="navSignature" style="display:none;">
             <span class="nav-icon">✍️</span>

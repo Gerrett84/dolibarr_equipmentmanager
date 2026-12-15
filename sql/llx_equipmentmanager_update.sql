@@ -222,3 +222,9 @@ WHERE e.fk_address > 0
   AND l.rowid = (SELECT MIN(l2.rowid) FROM llx_equipmentmanager_intervention_link l2
                  INNER JOIN llx_equipmentmanager_equipment e2 ON e2.rowid = l2.fk_equipment
                  WHERE l2.fk_intervention = l.fk_intervention AND e2.fk_address > 0);
+
+-- v6.3.0: Completion notice (Fertigstellungsmitteilung) instead of an on-site acceptance, for Montage
+-- entries where nobody on site may accept the work. Also added at runtime by
+-- InterventionDetail::ensureSchema(), so existing installs need no module restart.
+ALTER TABLE llx_equipmentmanager_intervention_detail
+ADD COLUMN IF NOT EXISTS completion_notice TINYINT(1) NOT NULL DEFAULT 0 AFTER acceptance_note;

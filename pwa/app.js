@@ -535,6 +535,7 @@ class ServiceReportApp {
 
         // Acceptance Protocol button (v4.5)
         document.getElementById('navAcceptanceProtocol').addEventListener('click', () => this.showAcceptanceProtocol());
+        document.getElementById('navCompletionNotice').addEventListener('click', () => this.showCompletionNotice());
 
         // Defect material section visibility (v4.2) - show after saving entry with issues
         document.getElementById('entryIssuesFound').addEventListener('input', () => {
@@ -550,7 +551,13 @@ class ServiceReportApp {
         });
         // Parent checkbox: "Abnahme durchführen"
         document.getElementById('entryDoingAcceptance').addEventListener('change', (e) => {
+            // Acceptance and completion notice exclude each other
+            if (e.target.checked) this.updateCompletionNoticeUI(false);
             this.updateDoingAcceptanceUI(e.target.checked);
+        });
+        // "Fertigstellungsmitteilung": nobody on site may accept (v6.3)
+        document.getElementById('entryCompletionNotice').addEventListener('change', (e) => {
+            this.updateCompletionNoticeUI(e.target.checked);
         });
         // Success checkbox: "Abnahme erfolgreich"
         document.getElementById('entryAcceptanceDone').addEventListener('change', (e) => {
@@ -595,6 +602,21 @@ class ServiceReportApp {
         } else {
             detailsRow.style.display = 'none';
             successCheckbox.checked = false;
+        }
+    }
+
+    // Completion notice instead of an acceptance (v6.3): nobody on site may accept
+    updateCompletionNoticeUI(isOn) {
+        const chk = document.getElementById('entryCompletionNotice');
+        const hint = document.getElementById('completionNoticeHint');
+        chk.checked = !!isOn;
+        hint.style.display = isOn ? 'block' : 'none';
+        if (isOn) {
+            const doingAcc = document.getElementById('entryDoingAcceptance');
+            if (doingAcc.checked) {
+                doingAcc.checked = false;
+                this.updateDoingAcceptanceUI(false);
+            }
         }
     }
 
@@ -795,6 +817,7 @@ class ServiceReportApp {
             document.getElementById('navDocuments').style.display = 'none';
             document.getElementById('navPdfPreview').style.display = 'none';
             document.getElementById('navAcceptanceProtocol').style.display = 'none';
+            document.getElementById('navCompletionNotice').style.display = 'none';
             document.getElementById('navSignature').style.display = 'none';
             document.getElementById('navMap').style.display = 'flex';
             document.getElementById('navMaintenance').style.display = this.canSeeMaintenance() ? 'flex' : 'none';
@@ -1551,6 +1574,12 @@ class ServiceReportApp {
             );
             accBtn.style.display = hasAcceptanceData ? 'flex' : 'none';
 
+            // Completion notice preview (v6.3): as soon as one Montage entry has it
+            const hasCompletionNotice = equipment.some(eq =>
+                eq.link_type === 'montage' && eq.detail && eq.detail.completion_notice
+            );
+            document.getElementById('navCompletionNotice').style.display = hasCompletionNotice ? 'flex' : 'none';
+
             // Collapsible info header
             listEl.appendChild(this.buildInfoHeader(intervention));
 
@@ -1950,11 +1979,15 @@ class ServiceReportApp {
         // - acceptance_done=0 + note → not performed (wesentliche Mängel)
         // - acceptance_done=0, no note → not doing acceptance
         const wasDoingAcceptance = !!entry?.acceptance_done || !!(entry?.acceptance_note);
+        // v6.3: commissioning, instruction and testbook sit under "Abnahme durchführen";
+        // older entries with only those set open with that part visible
+        const hasOnSiteData = !!entry?.commissioning_done || !!entry?.instruction_done || !!entry?.testbook_handed;
+        const showAcceptance = wasDoingAcceptance || (hasOnSiteData && !entry?.completion_notice);
         const wasSuccessful = !!entry?.acceptance_done;
         const wasDefectFree = entry?.acceptance_defect_free !== 0; // DB default is 1
         const wasMitMaengeln = wasSuccessful && !wasDefectFree;
 
-        doingAcc.checked = wasDoingAcceptance;
+        doingAcc.checked = showAcceptance;
         accDone.checked = wasSuccessful;
         accDate.value = entry?.acceptance_date || '';
 
@@ -1971,6 +2004,7 @@ class ServiceReportApp {
             this.updateAcceptanceSuccessUI(accDone.checked);
             if (wasSuccessful) this.updateAcceptanceDefectFreeUI(wasDefectFree);
         }
+        this.updateCompletionNoticeUI(!showAcceptance && !!entry?.completion_notice);
 
         // Instruction & Testbook
         document.getElementById('entryInstructionDone').checked = !!entry?.instruction_done;
@@ -2187,13 +2221,15 @@ class ServiceReportApp {
 
         // Add commissioning/acceptance fields for Montage entries only (v4.5.2)
         if (this.currentEquipment?.link_type === 'montage') {
-            const commDone = document.getElementById('entryCommissioningDone').checked;
+            // v6.3: commissioning, instruction and testbook only count with "Abnahme durchführen"
+            // (they are hidden otherwise, e.g. for a completion notice)
+            const doingAcceptance = document.getElementById('entryDoingAcceptance').checked;
+            const commDone = doingAcceptance && document.getElementById('entryCommissioningDone').checked;
             entryData.commissioning_done = commDone ? 1 : 0;
             entryData.commissioning_date = commDone ? document.getElementById('entryCommissioningDate').value : null;
-            entryData.commissioning_note = !commDone ? document.getElementById('entryCommissioningNote').value : null;
+            entryData.commissioning_note = (doingAcceptance && !commDone) ? document.getElementById('entryCommissioningNote').value : null;
 
             // Acceptance: new logic (v4.5.2)
-            const doingAcceptance = document.getElementById('entryDoingAcceptance').checked;
             const accSuccessful = document.getElementById('entryAcceptanceDone').checked;
 
             if (doingAcceptance && accSuccessful) {
@@ -2219,9 +2255,11 @@ class ServiceReportApp {
                 entryData.acceptance_defect_free = 1;
                 entryData.acceptance_note = null;
             }
+            // Completion notice instead of an acceptance (v6.3)
+            entryData.completion_notice = (!doingAcceptance && document.getElementById('entryCompletionNotice').checked) ? 1 : 0;
 
-            entryData.instruction_done = document.getElementById('entryInstructionDone').checked ? 1 : 0;
-            entryData.testbook_handed = document.getElementById('entryTestbookHanded').checked ? 1 : 0;
+            entryData.instruction_done = (doingAcceptance && document.getElementById('entryInstructionDone').checked) ? 1 : 0;
+            entryData.testbook_handed = (doingAcceptance && document.getElementById('entryTestbookHanded').checked) ? 1 : 0;
         }
 
         // Add entry_id if editing existing entry
@@ -4559,6 +4597,22 @@ class ServiceReportApp {
             protocolUrl += `&equipment_id=${this.currentEquipment.id}`;
         }
         this.openPdfViewer(protocolUrl, 'Abnahmeprotokoll');
+    }
+
+    // Completion notice preview (v6.3): the whole notice of the order, nothing is stored
+    async showCompletionNotice() {
+        if (!this.currentIntervention) {
+            this.showToast('Keine Intervention ausgewählt');
+            return;
+        }
+
+        if (!this.isOnline) {
+            this.showToast('Fertigstellungsmitteilung nur online verfügbar');
+            return;
+        }
+
+        const url = `completion_notice.php?id=${this.currentIntervention.id}&t=${encodeURIComponent(await this.getViewTicket())}`;
+        this.openPdfViewerFresh(url, 'Fertigstellungsmitteilung');
     }
 
     buildInfoHeader(intervention) {

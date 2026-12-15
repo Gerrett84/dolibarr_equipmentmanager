@@ -158,6 +158,21 @@ if ($action == 'save_pdf_color') {
     exit;
 }
 
+// Save or reset the text of the completion notice (Fertigstellungsmitteilung)
+if ($action == 'save_completion_notice_text') {
+    dol_include_once('/equipmentmanager/class/pdf_completionnotice.class.php');
+    $text = GETPOSTISSET('reset_btn') ? '' : trim(str_replace("\r", '', GETPOST('completion_notice_text', 'nohtml')));
+    // The default text is kept as default: storing it unchanged would freeze it
+    if ($text === pdf_completionnotice::DEFAULT_TEXT) {
+        $text = '';
+    }
+    dolibarr_set_const($db, pdf_completionnotice::TEXT_CONST, $text, 'chaine', 0, '', $conf->entity);
+    setEventMessages($langs->trans("SetupSaved"), null, 'mesgs');
+
+    header("Location: ".$_SERVER["PHP_SELF"]);
+    exit;
+}
+
 // Register PDF template
 if ($action == 'register_template') {
     // Delete existing entries (both with and without pdf_ prefix, both types)
@@ -373,6 +388,30 @@ print '<input type="color" name="pdf_color" value="'.dol_escape_htmltag($current
 print ' <span class="opacitymedium">'.$langs->trans("PdfColorHelp").'</span>';
 print '</td>';
 print '<td class="right nowraponall">';
+print '<input type="submit" name="reset_btn" value="'.$langs->trans("ResetToDefault").'" class="button button-cancel" formnovalidate style="margin-right:5px;">';
+print '<input type="submit" class="button button-save" value="'.$langs->trans("Save").'">';
+print '</td>';
+print '</tr>';
+print '</table>';
+print '</div>';
+print '</form>';
+print '<br>';
+
+// Completion notice text (letter to the client when nobody on site may accept the work)
+dol_include_once('/equipmentmanager/class/pdf_completionnotice.class.php');
+$completionNoticeText = getDolGlobalString(pdf_completionnotice::TEXT_CONST);
+print load_fiche_titre($langs->trans("CompletionNoticeText"), '', '');
+print '<form method="POST" action="'.$_SERVER["PHP_SELF"].'">';
+print '<input type="hidden" name="token" value="'.newToken().'">';
+print '<input type="hidden" name="action" value="save_completion_notice_text">';
+print '<div class="div-table-responsive-no-min">';
+print '<table class="noborder centpercent">';
+print '<tr class="oddeven">';
+print '<td>';
+print '<textarea name="completion_notice_text" rows="9" class="quatrevingtpercent">'.dol_escape_htmltag($completionNoticeText !== '' ? $completionNoticeText : pdf_completionnotice::DEFAULT_TEXT, 0, 1).'</textarea>';
+print '<br><span class="opacitymedium">'.$langs->trans("CompletionNoticeTextHelp").'</span>';
+print '</td>';
+print '<td class="right nowraponall" style="vertical-align: top;">';
 print '<input type="submit" name="reset_btn" value="'.$langs->trans("ResetToDefault").'" class="button button-cancel" formnovalidate style="margin-right:5px;">';
 print '<input type="submit" class="button button-save" value="'.$langs->trans("Save").'">';
 print '</td>';
