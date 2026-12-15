@@ -97,6 +97,8 @@ if ($action == 'set_address' && $permissiontoadd) {
         if ($mis && (int)$mis->nb > 0) {
             setEventMessages($langs->trans('ObjectAddressChangeBlocked'), null, 'errors');
         } elseif (Equipment::setInterventionAddressId($db, $object->id, $newAddress, $user)) {
+            dol_include_once('/equipmentmanager/class/outlookcalendar.class.php');
+            EqmOutlookCalendar::queue($db, (int) $object->id);
             setEventMessages($langs->trans('ObjectAddressSet'), null, 'mesgs');
         } else {
             setEventMessages($db->lasterror(), null, 'errors');

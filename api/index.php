@@ -1362,6 +1362,8 @@ function handleSchedule($method, $parts, $input) {
     $sql .= " WHERE rowid = ".(int)$id;
 
     if ($db->query($sql)) {
+        dol_include_once('/equipmentmanager/class/outlookcalendar.class.php');
+        EqmOutlookCalendar::queue($db, $id);
         echo json_encode([
             'status'     => 'ok',
             'date_start' => $db->idate($ts_start),
