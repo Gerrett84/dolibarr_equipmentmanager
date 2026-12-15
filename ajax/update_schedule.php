@@ -94,6 +94,8 @@ $sql .= ", datee = ".($ts_end ? "'".$db->idate($ts_end)."'" : "NULL");
 $sql .= " WHERE rowid = ".(int)$id;
 
 if ($db->query($sql)) {
+    dol_include_once('/equipmentmanager/class/outlookcalendar.class.php');
+    EqmOutlookCalendar::queue($db, (int) $id);
     echo json_encode(array(
         'success'            => true,
         'date_start_display' => dol_print_date($ts_start, $allday ? 'day' : 'dayhour', 'tzserver'),
