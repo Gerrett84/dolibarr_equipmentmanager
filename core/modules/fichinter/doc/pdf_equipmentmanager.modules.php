@@ -447,6 +447,18 @@ class pdf_equipmentmanager extends ModelePDFFicheinter
             // Generate internal defect report PDF (v4.2)
             if (!$object->specimen) {
                 $this->_generateDefectReport($object, $outputlangs, $dir, $objectref);
+
+                // Completion notice (Fertigstellungsmitteilung) for Montage equipment without
+                // an on-site acceptance (v6.3); also removes a notice that is no longer wanted
+                try {
+                    dol_include_once('/equipmentmanager/class/pdf_completionnotice.class.php');
+                    $notice = new pdf_completionnotice($this->db);
+                    if ($notice->write_file($object, $outputlangs) < 0) {
+                        dol_syslog('EquipmentManager completion notice: '.$notice->error, LOG_WARNING);
+                    }
+                } catch (Throwable $e) {
+                    dol_syslog('EquipmentManager completion notice: '.$e->getMessage(), LOG_ERR);
+                }
             }
 
             $this->result = array('fullpath' => $file);

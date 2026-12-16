@@ -21,7 +21,7 @@ class modEquipmentManager extends DolibarrModules
         $this->description = "Equipment and Service Report Management";
         $this->descriptionlong = "Manage equipment (automatic doors, fire doors, hold-open systems) with service reports, checklists, and PDF export";
 
-        $this->version = '6.2.2';
+        $this->version = '6.3.0';
         $this->const_name = 'MAIN_MODULE_'.strtoupper($this->name);
         
         $this->editor_name = 'Gerrett84';
@@ -68,7 +68,24 @@ class modEquipmentManager extends DolibarrModules
         // not the module's picto used elsewhere (module list, object icons, etc.).
         $this->const[] = array('MAIN_MODULE_EQUIPMENTMANAGER_ICON', 'chaine', 'fa-wrench', '', 0, 'current');
         $this->boxes = array();
-        $this->cronjobs = array();
+        // Outlook calendar sync (see class/outlookcalendar.class.php; the setup page also
+        // creates this job, so existing installations do not need a module restart)
+        $this->cronjobs = array(
+            0 => array(
+                'label' => 'EqmOutlookCalendarSync',
+                'jobtype' => 'method',
+                'class' => '/equipmentmanager/class/outlookcalendar.class.php',
+                'objectname' => 'EqmOutlookCalendar',
+                'method' => 'cronSync',
+                'parameters' => '',
+                'comment' => 'Equipment Manager: service orders to the Outlook calendars of the technicians',
+                'frequency' => 10,
+                'unitfrequency' => 60,
+                'priority' => 50,
+                'status' => 1,
+                'test' => 'isModEnabled("equipmentmanager")',
+            ),
+        );
 
         // Berechtigungen
         $this->rights = array();

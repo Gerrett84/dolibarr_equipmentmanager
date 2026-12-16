@@ -23,6 +23,7 @@ function equipmentmanagerAdminPrepareHead()
 		array('pdf.php', 'PdfAndDesign', 'pdf'),
 		array('equipment_types.php', 'EquipmentTypesSetup', 'equipment_types'),
 		array('checklists.php', 'ChecklistTemplates', 'checklists'),
+		array('outlook.php', 'OutlookCalendar', 'outlook'),
 	);
 	foreach ($tabs as $i => $tab) {
 		$head[$i][0] = dol_buildpath($base.$tab[0], 1);
