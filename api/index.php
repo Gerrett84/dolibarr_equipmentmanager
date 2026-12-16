@@ -518,24 +518,18 @@ function handleIntervention($method, $parts, $input) {
             $body = trim(implode("\n", $collapsed));
         }
 
-        // Check which PDF attachments exist
-        $docDir  = getFichinterDocDir();
-        $refSafe = dol_sanitizeFileName($fichinter->ref);
-        $refDir  = $docDir . '/' . $refSafe . '/';
-        $attachments = [];
-        if (file_exists($refDir . $refSafe . '_signed.pdf')) {
-            $attachments[] = $refSafe . '_signed.pdf';
-        } elseif (file_exists($refDir . $refSafe . '.pdf')) {
-            $attachments[] = $refSafe . '.pdf';
+        // Attachments: the report is always attached, everything else of "Dokumente" is selectable
+        $candidates = getEmailAttachmentCandidates($fichinter);
+        $documents = [];
+        $attachments = []; // names only, for PWA versions before 6.3
+        if ($candidates['report'] !== null) {
+            $attachments[] = $candidates['report']['name'];
         }
-        if (file_exists($refDir . 'Checklisten_' . $refSafe . '.pdf')) {
-            $attachments[] = 'Checklisten_' . $refSafe . '.pdf';
-        }
-        if (file_exists($refDir . 'Abnahmeprotokoll_' . $refSafe . '.pdf')) {
-            $attachments[] = 'Abnahmeprotokoll_' . $refSafe . '.pdf';
-        }
-        if (file_exists($refDir . 'Fertigstellungsmitteilung_' . $refSafe . '.pdf')) {
-            $attachments[] = 'Fertigstellungsmitteilung_' . $refSafe . '.pdf';
+        foreach ($candidates['documents'] as $doc) {
+            $documents[] = ['name' => $doc['name'], 'size' => $doc['size'], 'checked' => $doc['checked']];
+            if ($doc['checked']) {
+                $attachments[] = $doc['name'];
+            }
         }
 
         echo json_encode([
@@ -546,7 +540,9 @@ function handleIntervention($method, $parts, $input) {
             'body'           => $body,
             'body_html'      => isset($rawBody) ? $rawBody : '',
             'bcc'            => eqmDefaultBcc($user),
-            'attachments'    => $attachments
+            'attachments'    => $attachments,
+            'report'         => $candidates['report'] !== null ? $candidates['report']['name'] : null,
+            'documents'      => $documents
         ]);
         return;
     }
@@ -600,39 +596,26 @@ function handleIntervention($method, $parts, $input) {
                 ? make_substitutions($template->content, $subst) : '';
         }
 
-        // Build list of candidate attachments (Servicebericht: signed preferred over unsigned)
-        $docDir  = getFichinterDocDir();
-        $refSafe = dol_sanitizeFileName($fichinter->ref);
-        $refPath = $docDir . '/' . $refSafe . '/';
-
-        $candidates = [];
-        if (file_exists($refPath . $refSafe . '_signed.pdf')) {
-            $candidates[$refSafe . '_signed.pdf'] = $refPath . $refSafe . '_signed.pdf';
-        } elseif (file_exists($refPath . $refSafe . '.pdf')) {
-            $candidates[$refSafe . '.pdf'] = $refPath . $refSafe . '.pdf';
-        }
-        if (file_exists($refPath . 'Checklisten_' . $refSafe . '.pdf')) {
-            $candidates['Checklisten_' . $refSafe . '.pdf'] = $refPath . 'Checklisten_' . $refSafe . '.pdf';
-        }
-        if (file_exists($refPath . 'Abnahmeprotokoll_' . $refSafe . '.pdf')) {
-            $candidates['Abnahmeprotokoll_' . $refSafe . '.pdf'] = $refPath . 'Abnahmeprotokoll_' . $refSafe . '.pdf';
-        }
-        if (file_exists($refPath . 'Fertigstellungsmitteilung_' . $refSafe . '.pdf')) {
-            $candidates['Fertigstellungsmitteilung_' . $refSafe . '.pdf'] = $refPath . 'Fertigstellungsmitteilung_' . $refSafe . '.pdf';
-        }
-
-        // Filter by user selection (if provided); null/empty = attach all
+        // Attachments: the report always; of the other documents the user's selection
+        // (only files that exist in the order's folder), without a selection the preselected ones
+        $candidates = getEmailAttachmentCandidates($fichinter);
         $allowedNames = (isset($input['attachments']) && is_array($input['attachments']))
             ? array_map('strval', $input['attachments']) : null;
 
         $attachPaths = [];
         $attachMimes = [];
         $attachNames = [];
-        foreach ($candidates as $name => $path) {
-            if ($allowedNames !== null && !in_array($name, $allowedNames, true)) continue;
-            $attachPaths[] = $path;
-            $attachMimes[] = 'application/pdf';
-            $attachNames[] = $name;
+        if ($candidates['report'] !== null) {
+            $attachPaths[] = $candidates['report']['path'];
+            $attachMimes[] = $candidates['report']['mime'];
+            $attachNames[] = $candidates['report']['name'];
+        }
+        foreach ($candidates['documents'] as $doc) {
+            $selected = ($allowedNames === null) ? $doc['checked'] : in_array($doc['name'], $allowedNames, true);
+            if (!$selected) continue;
+            $attachPaths[] = $doc['path'];
+            $attachMimes[] = $doc['mime'];
+            $attachNames[] = $doc['name'];
         }
 
         // From address
@@ -942,7 +925,7 @@ function handleIntervention($method, $parts, $input) {
             $uploadedFile = $_FILES['file'];
 
             // Validate file
-            $allowedTypes = ['image/jpeg', 'image/png', 'image/gif', 'application/pdf'];
+            $allowedTypes = ['image/jpeg', 'image/png', 'image/gif', 'application/pdf', 'video/mp4', 'video/quicktime', 'video/x-m4v'];
             $maxSize = 2 * 1024 * 1024 * 1024; // 2GB
 
             if ($uploadedFile['error'] !== UPLOAD_ERR_OK) {
@@ -980,7 +963,7 @@ function handleIntervention($method, $parts, $input) {
             // Get file extension and generate unique name
             $originalName = basename($uploadedFile['name']);
             $extension = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
-            $allowedExtensions = ['jpg', 'jpeg', 'png', 'gif', 'pdf'];
+            $allowedExtensions = ['jpg', 'jpeg', 'png', 'gif', 'pdf', 'mp4', 'mov', 'm4v'];
 
             if (!in_array($extension, $allowedExtensions)) {
                 http_response_code(400);
@@ -2740,6 +2723,73 @@ function regenerateChecklistPDFs($fichinter, $user, $langs) {
 }
 
 /**
+ * Attachments for the service report email (PWA): the report itself (signed preferred,
+ * always attached), the acceptance protocol, the completion notice and the combined
+ * checklists (preselected), and photos or videos added to the order (selectable).
+ * Nothing else is offered or sent, in particular not the internal defect list and not the
+ * defect photos of the entries (already printed in the report).
+ *
+ * @param Fichinter $fichinter Service order
+ * @return array{report: array|null, documents: array<int,array>}
+ */
+function getEmailAttachmentCandidates($fichinter) {
+    global $db;
+
+    $refSafe = dol_sanitizeFileName($fichinter->ref);
+    $refDir  = getFichinterDocDir() . '/' . $refSafe . '/';
+
+    $report = null;
+    foreach ([$refSafe . '_signed.pdf', $refSafe . '.pdf'] as $name) {
+        if (is_file($refDir . $name)) {
+            $report = ['name' => $name, 'path' => $refDir . $name, 'mime' => 'application/pdf'];
+            break;
+        }
+    }
+
+    $documents = [];
+    $addFile = function ($name, $mime, $checked) use (&$documents, $refDir) {
+        $documents[] = ['name' => $name, 'path' => $refDir . $name, 'mime' => $mime, 'size' => filesize($refDir . $name), 'checked' => $checked];
+    };
+
+    // Documents of the module, preselected (in this order)
+    foreach (['Abnahmeprotokoll_', 'Fertigstellungsmitteilung_', 'Checklisten_'] as $prefix) {
+        if (is_file($refDir . $prefix . $refSafe . '.pdf')) {
+            $addFile($prefix . $refSafe . '.pdf', 'application/pdf', true);
+        }
+    }
+
+    // Defect photos of the entries are printed in the report: not offered again
+    $reportPhotos = [];
+    $resPhotos = $db->query("SELECT photo FROM " . MAIN_DB_PREFIX . "equipmentmanager_intervention_detail"
+        . " WHERE fk_intervention = " . (int)$fichinter->id . " AND photo IS NOT NULL AND photo <> ''");
+    if ($resPhotos) {
+        while ($objPhoto = $db->fetch_object($resPhotos)) {
+            $reportPhotos[] = (string)$objPhoto->photo;
+        }
+    }
+
+    // Photos and videos added to the order, by name
+    $media = [
+        'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png', 'gif' => 'image/gif',
+        'webp' => 'image/webp', 'heic' => 'image/heic',
+        'mp4' => 'video/mp4', 'mov' => 'video/quicktime', 'm4v' => 'video/x-m4v',
+    ];
+    if (is_dir($refDir)) {
+        $files = scandir($refDir);
+        natcasesort($files);
+        foreach ($files as $file) {
+            if ($file === '' || $file[0] === '.' || !is_file($refDir . $file)) continue;
+            $ext = strtolower(pathinfo($file, PATHINFO_EXTENSION));
+            if (isset($media[$ext]) && !in_array($file, $reportPhotos, true)) {
+                $addFile($file, $media[$ext], false);
+            }
+        }
+    }
+
+    return ['report' => $report, 'documents' => $documents];
+}
+
+/**
  * Get list of documents/PDFs/images for intervention
  */
 function getInterventionDocuments($fichinter) {
@@ -2756,6 +2806,7 @@ function getInterventionDocuments($fichinter) {
     // Allowed file extensions
     $pdfExtensions = ['pdf'];
     $imageExtensions = ['jpg', 'jpeg', 'png', 'gif'];
+    $videoExtensions = ['mp4', 'mov', 'm4v'];
 
     if (is_dir($upload_dir)) {
         // Scan directory for files
@@ -2781,6 +2832,14 @@ function getInterventionDocuments($fichinter) {
                     'date' => filemtime($filepath),
                     'url' => $baseUrl . '?modulepart=fichinter&file=' . urlencode($fichinter->ref . '/' . $file),
                     'type' => 'image'
+                ];
+            } elseif (in_array($ext, $videoExtensions)) {
+                $documents[] = [
+                    'name' => $file,
+                    'size' => filesize($filepath),
+                    'date' => filemtime($filepath),
+                    'url' => $baseUrl . '?modulepart=fichinter&file=' . urlencode($fichinter->ref . '/' . $file),
+                    'type' => 'video'
                 ];
             }
         }

@@ -1135,16 +1135,24 @@ $pwaLogoOpaque = ($pwaLogo && $pwaLogo['opaque']);
         .document-icon {
             font-size: 24px;
             margin-right: 12px;
+            flex-shrink: 0;
         }
 
+        /* Long file names (e.g. iPhone uploads) must not push the action buttons out of view */
         .document-info {
             flex: 1;
+            min-width: 0;
         }
 
         .document-name {
             font-weight: 600;
             font-size: 14px;
             color: var(--text-primary);
+            overflow-wrap: anywhere;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
         }
 
         .document-date {
@@ -1160,6 +1168,8 @@ $pwaLogoOpaque = ($pwaLogo && $pwaLogo['opaque']);
         .document-actions {
             display: flex;
             gap: 8px;
+            flex-shrink: 0;
+            margin-left: 8px;
         }
 
         .document-info {
@@ -2628,7 +2638,7 @@ $pwaLogoOpaque = ($pwaLogo && $pwaLogo['opaque']);
                                     <span>Fertigstellungsmitteilung <span style="font-weight:normal; font-size:12px; color:var(--text-muted);">(niemand vor Ort abnahmeberechtigt)</span></span>
                                 </label>
                                 <div id="completionNoticeHint" style="display:none; margin-top:6px; margin-left:28px; font-size:12px; color:var(--text-muted);">
-                                    Beim Freigeben entsteht eine Fertigstellungsmitteilung an den Auftraggeber. Vorschau nach dem Speichern über „Mitteilung“ unten; nach dem Freigeben liegt sie unter „Dokumente“ und wird beim E-Mail-Versand angehängt.
+                                    Beim Freigeben entsteht eine Fertigstellungsmitteilung an den Auftraggeber. Vorschau nach dem Speichern über „Fertigstellung“ unten; nach dem Freigeben liegt sie unter „Dokumente“ und wird beim E-Mail-Versand angehängt.
                                 </div>
 
                                 <!-- Parent: Doing acceptance at all? -->
@@ -2770,8 +2780,8 @@ $pwaLogoOpaque = ($pwaLogo && $pwaLogo['opaque']);
             <span>Abnahme</span>
         </button>
         <button class="nav-item" id="navCompletionNotice" style="display:none;">
-            <span class="nav-icon">📨</span>
-            <span>Mitteilung</span>
+            <span class="nav-icon">🏁</span>
+            <span>Fertigstellung</span>
         </button>
         <button class="nav-item" data-view="viewSignature" id="navSignature" style="display:none;">
             <span class="nav-icon">✍️</span>

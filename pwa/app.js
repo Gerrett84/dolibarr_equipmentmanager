@@ -4310,9 +4310,9 @@ class ServiceReportApp {
             uploadSection.className = 'upload-section';
             uploadSection.style.cssText = 'margin-bottom:16px;padding-bottom:16px;border-bottom:1px solid #eee;';
             uploadSection.innerHTML = `
-                <input type="file" id="fileUpload" accept="image/*,.pdf" style="display:none;" multiple>
+                <input type="file" id="fileUpload" accept="image/*,video/*,.pdf" style="display:none;" multiple>
                 <button type="button" class="btn btn-primary btn-block" id="btnUpload">
-                    📷 Foto/Datei hochladen
+                    📷 Foto/Video/Datei hochladen
                 </button>
             `;
             listEl.appendChild(uploadSection);
@@ -4404,18 +4404,20 @@ class ServiceReportApp {
                     deleteFilename = 'signatures/' + doc.name.replace('Unterschrift: ', '');
                 } else if (doc.type === 'image') {
                     icon = '🖼️';
+                } else if (doc.type === 'video') {
+                    icon = '🎬';
                 }
 
                 // Offline: show document info but disable actions
                 if (this.isOnline) {
                     item.innerHTML = `
                         <div class="document-icon">${icon}</div>
-                        <a href="${this.escapeHtml(proxyUrl)}&attachment=1" class="document-info" target="_blank" rel="noopener" title="Download">
+                        <a href="${this.escapeHtml(proxyUrl)}&attachment=1" class="document-info${doc.type === 'video' ? ' doc-play' : ''}" target="_blank" rel="noopener" title="${doc.type === 'video' ? 'Abspielen' : 'Download'}" data-url="${this.escapeHtml(previewUrl)}" data-name="${this.escapeHtml(doc.name)}">
                             <div class="document-name">${this.escapeHtml(doc.name)}</div>
                             <div class="document-date">${this.formatDate(new Date(doc.date * 1000))}</div>
                         </a>
                         <div class="document-actions">
-                            <button type="button" class="doc-action doc-preview" data-url="${this.escapeHtml(previewUrl)}" data-name="${this.escapeHtml(doc.name)}" data-image="${doc.type === 'image' || doc.type === 'signature' || /\.(jpe?g|png|gif|webp|heic)$/i.test(doc.name || '') ? '1' : ''}" title="Vorschau">🔍</button>
+                            <button type="button" class="doc-action doc-preview" data-url="${this.escapeHtml(previewUrl)}" data-name="${this.escapeHtml(doc.name)}" data-image="${doc.type === 'image' || doc.type === 'signature' || /\.(jpe?g|png|gif|webp|heic)$/i.test(doc.name || '') ? '1' : ''}" data-video="${doc.type === 'video' ? '1' : ''}" title="Vorschau">🔍</button>
                             <button type="button" class="doc-action doc-delete" data-filename="${encodeURIComponent(deleteFilename)}" title="Löschen">🗑️</button>
                         </div>
                     `;
@@ -4440,10 +4442,18 @@ class ServiceReportApp {
                 listEl.querySelectorAll('.doc-delete').forEach(btn => {
                     btn.addEventListener('click', (e) => this.deleteDocument(e.target.dataset.filename));
                 });
+                // Videos: tapping the name plays them in the app instead of downloading
+                listEl.querySelectorAll('.doc-play').forEach(link => {
+                    link.addEventListener('click', (e) => {
+                        e.preventDefault();
+                        const d = e.currentTarget.dataset;
+                        this.openPdfViewer(d.url, d.name, false, false, true);
+                    });
+                });
                 listEl.querySelectorAll('.doc-preview').forEach(btn => {
                     btn.addEventListener('click', (e) => {
                         const d = e.currentTarget.dataset;
-                        this.openPdfViewer(d.url, d.name, false, d.image === '1');
+                        this.openPdfViewer(d.url, d.name, false, d.image === '1', d.video === '1');
                     });
                 });
             }
@@ -4475,7 +4485,7 @@ class ServiceReportApp {
     }
 
     // Open PDF in in-app viewer overlay (no new tab needed)
-    openPdfViewer(url, title = 'Dokument', isBlobUrl = false, isImage = false) {
+    openPdfViewer(url, title = 'Dokument', isBlobUrl = false, isImage = false, isVideo = false) {
         const overlay = document.getElementById('pdfViewerOverlay');
         document.getElementById('pdfViewerTitle').textContent = title;
         const frame = document.getElementById('pdfViewerFrame');
@@ -4491,6 +4501,24 @@ class ServiceReportApp {
         // <object type="application/pdf"> direkt im Overlay zeigt alle Seiten scrollbar.
         frame.style.display = 'none';
         frame.src = 'about:blank';
+
+        if (isVideo) {
+            // Videos (v6.3): native player, inline on iOS
+            const wrap = document.createElement('div');
+            wrap.id = 'pdfViewerObject';
+            wrap.style.cssText = 'flex:1;min-height:0;width:100%;display:flex;align-items:center;justify-content:center;background:#111;';
+            const video = document.createElement('video');
+            video.src = url;
+            video.controls = true;
+            video.playsInline = true;
+            video.preload = 'metadata';
+            video.style.cssText = 'max-width:100%;max-height:100%;display:block;';
+            video.onerror = () => { wrap.innerHTML = '<div style="color:#ccc;padding:24px;text-align:center;">Video kann hier nicht abgespielt werden – bitte über den Dateinamen herunterladen</div>'; };
+            wrap.appendChild(video);
+            overlay.appendChild(wrap);
+            overlay.classList.add('show');
+            return;
+        }
 
         if (isImage) {
             // Photos: plain <img> (an <object type="application/pdf"> stays blank on iOS)
@@ -5588,7 +5616,38 @@ class ServiceReportApp {
                 bodyEl.innerHTML = info.body_html || info.body || '';
             }
             bccEl.value = info.bcc || '';
-            if (info.attachments && info.attachments.length > 0) {
+            if (Array.isArray(info.documents)) {
+                // v6.3: report always attached, everything else of "Dokumente" selectable
+                const row = (name, opts) =>
+                    `<label style="display:flex;align-items:center;gap:7px;margin-top:5px;cursor:${opts.fixed ? 'default' : 'pointer'};">
+                        <input type="checkbox" data-filename="${this.escapeHtml(name)}"${opts.checked ? ' checked' : ''}${opts.fixed ? ' disabled' : ''}
+                            style="width:16px;height:16px;accent-color:var(--primary-color);flex-shrink:0;">
+                        <span style="font-size:12px;color:var(--text-primary);min-width:0;overflow-wrap:anywhere;">📎 ${this.escapeHtml(name)}${opts.note ? ` <span style="color:var(--text-muted);">(${this.escapeHtml(opts.note)})</span>` : ''}</span>
+                    </label>`;
+                let rows = info.report ? row(info.report, { checked: true, fixed: true, note: 'immer dabei' }) : '';
+                rows += info.documents.map(d => row(d.name, {
+                    checked: !!d.checked,
+                    note: d.size ? this.formatFileSize(d.size) : ''
+                })).join('');
+                attachNote.innerHTML = rows
+                    ? `<div style="font-size:12px;font-weight:600;color:var(--text-primary);">Anhänge</div>
+                       <div style="max-height:190px;overflow-y:auto;">${rows}</div>
+                       <div id="emailModalSizeHint" style="display:none;font-size:12px;color:#e65100;margin-top:6px;"></div>`
+                    : '<span style="font-size:12px;color:var(--text-muted);">Kein PDF vorhanden</span>';
+                // Large videos or many photos: mail servers usually reject more than about 20 MB
+                const sizes = {};
+                info.documents.forEach(d => { sizes[d.name] = d.size || 0; });
+                const updateSizeHint = () => {
+                    const hint = document.getElementById('emailModalSizeHint');
+                    if (!hint) return;
+                    const total = [...attachNote.querySelectorAll('input[type=checkbox]:checked')]
+                        .reduce((sum, cb) => sum + (sizes[cb.dataset.filename] || 0), 0);
+                    hint.style.display = total > 20 * 1024 * 1024 ? 'block' : 'none';
+                    hint.textContent = `⚠️ Anhänge zusammen ${this.formatFileSize(total)} – die E-Mail könnte zu groß sein`;
+                };
+                attachNote.querySelectorAll('input[type=checkbox]').forEach(cb => cb.addEventListener('change', updateSizeHint));
+                updateSizeHint();
+            } else if (info.attachments && info.attachments.length > 0) {
                 attachNote.innerHTML = info.attachments.map((name, i) =>
                     `<label style="display:flex;align-items:center;gap:7px;margin-top:5px;cursor:pointer;">
                         <input type="checkbox" data-filename="${this.escapeHtml(name)}" checked
@@ -5827,6 +5886,7 @@ class ServiceReportApp {
 
         let successCount = 0;
         let errorCount = 0;
+        let lastError = '';
 
         if (this.isOnline) {
             this.showToast('Lade hoch...');
@@ -5861,10 +5921,10 @@ class ServiceReportApp {
                     if (!response.ok) {
                         const text = await response.text();
                         console.error('Upload response:', response.status, text);
-                        // Show more detailed error
-                        if (response.status === 413) {
-                            this.showToast('Datei zu groß für Server');
-                        }
+                        // Show the server's reason (file too large, file type not allowed, ...)
+                        let reason = response.status === 413 ? 'Datei zu groß für Server' : '';
+                        try { reason = JSON.parse(text).error || reason; } catch (e) { /* not JSON */ }
+                        if (reason) lastError = `${file.name}: ${reason}`;
                         errorCount++;
                         continue;
                     }
@@ -5890,7 +5950,8 @@ class ServiceReportApp {
                 this.showDocuments();
             }
             if (errorCount > 0) {
-                this.showToast(`${errorCount} Fehler beim Hochladen`);
+                // Keep the server's reason visible (e.g. file too large)
+                this.showToast(`${errorCount} Fehler beim Hochladen` + (lastError ? ` – ${lastError}` : ''), lastError ? 7000 : 3000);
             }
         } else {
             // Offline: Store files for later upload
