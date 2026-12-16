@@ -83,11 +83,49 @@ $mime = [
     'gif'  => 'image/gif',
     'webp' => 'image/webp',
     'heic' => 'image/heic',
+    'mp4'  => 'video/mp4',
+    'mov'  => 'video/quicktime',
+    'm4v'  => 'video/x-m4v',
 ][$ext] ?? 'application/octet-stream';
 
 header('Content-Type: ' . $mime);
 header('Content-Disposition: ' . ($attachment ? 'attachment' : 'inline') . '; filename="' . basename($fullPath) . '"');
-header('Content-Length: ' . filesize($fullPath));
 header('Cache-Control: private, max-age=300');
-readfile($fullPath);
+header('Accept-Ranges: bytes');
+
+// Byte ranges: Safari only plays videos when the server answers range requests
+$size  = filesize($fullPath);
+$start = 0;
+$end   = $size - 1;
+if (isset($_SERVER['HTTP_RANGE']) && preg_match('/^bytes=(\d*)-(\d*)$/', trim($_SERVER['HTTP_RANGE']), $m) && ($m[1] !== '' || $m[2] !== '')) {
+    if ($m[1] === '') {
+        $start = max(0, $size - (int) $m[2]); // last N bytes
+    } else {
+        $start = (int) $m[1];
+        if ($m[2] !== '') {
+            $end = min((int) $m[2], $size - 1);
+        }
+    }
+    if ($start > $end || $start >= $size) {
+        http_response_code(416);
+        header('Content-Range: bytes */' . $size);
+        exit;
+    }
+    http_response_code(206);
+    header('Content-Range: bytes ' . $start . '-' . $end . '/' . $size);
+}
+header('Content-Length: ' . ($end - $start + 1));
+
+$fp = fopen($fullPath, 'rb');
+fseek($fp, $start);
+$remaining = $end - $start + 1;
+while ($remaining > 0 && !feof($fp)) {
+    $chunk = fread($fp, (int) min(131072, $remaining));
+    if ($chunk === false || $chunk === '') {
+        break;
+    }
+    echo $chunk;
+    $remaining -= strlen($chunk);
+}
+fclose($fp);
 exit;

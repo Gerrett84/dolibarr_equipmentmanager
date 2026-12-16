@@ -4,9 +4,9 @@
 
 // Module version of these files - shown and compared in the PWA settings (App > Version).
 // Keep in sync with modEquipmentManager::$version on every release.
-const APP_VERSION = '6.2.2';
-const CACHE_NAME = 'equipmentmanager-pwa-v71';
-const STATIC_CACHE = 'equipmentmanager-static-v69';
+const APP_VERSION = '6.3.0';
+const CACHE_NAME = 'equipmentmanager-pwa-v82';
+const STATIC_CACHE = 'equipmentmanager-static-v80';
 
 // Files to cache for offline use
 const STATIC_FILES = [
@@ -72,7 +72,8 @@ self.addEventListener('fetch', (event) => {
     // Dynamic PDF endpoints - always network, never cache
     if (url.pathname.includes('pdf_preview.php') ||
         url.pathname.includes('pdf_proxy.php') ||
-        url.pathname.includes('acceptance_protocol.php')) {
+        url.pathname.includes('acceptance_protocol.php') ||
+        url.pathname.includes('completion_notice.php')) {
         return;
     }
 

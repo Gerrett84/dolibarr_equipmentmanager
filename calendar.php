@@ -129,6 +129,11 @@ echo "METHOD:PUBLISH\r\n";
 echo icsFold("X-WR-CALNAME:".$calName)."\r\n";
 echo "X-WR-TIMEZONE:Europe/Berlin\r\n";
 echo "X-PUBLISHED-TTL:PT1H\r\n";
+// Times are exported as local Europe/Berlin time (see below), so the zone is defined here
+echo "BEGIN:VTIMEZONE\r\nTZID:Europe/Berlin\r\n";
+echo "BEGIN:DAYLIGHT\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0200\r\nTZNAME:CEST\r\nDTSTART:19700329T020000\r\nRRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU\r\nEND:DAYLIGHT\r\n";
+echo "BEGIN:STANDARD\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nTZNAME:CET\r\nDTSTART:19701025T030000\r\nRRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU\r\nEND:STANDARD\r\n";
+echo "END:VTIMEZONE\r\n";
 
 if ($resql) {
     while ($obj = $db->fetch_object($resql)) {
@@ -143,8 +148,14 @@ if ($resql) {
         $isAllDay = !empty($dateStartStr) && $timeStartVal === '00:00'
                     && (empty($dateeRaw) || $timeEndVal === '00:00' || $timeEndVal === '23:59');
 
-        $ts_start = $db->jdate($dateoRaw);
-        $ts_end   = $dateeRaw ? $db->jdate($dateeRaw) : ($ts_start + 3600);
+        // dateo/datee hold the local wall-clock time as entered (stored with the PHP time
+        // zone, usually UTC on the server). Export it as Europe/Berlin local time - converting
+        // it as UTC shifted every appointment by one hour (two in summer).
+        $wallStart = strtotime(substr($dateoRaw, 0, 19).' UTC');
+        $wallEnd   = (strlen($dateeRaw) >= 16) ? strtotime(substr($dateeRaw, 0, 19).' UTC') : 0;
+        if (!$wallEnd || $wallEnd <= $wallStart) {
+            $wallEnd = $wallStart + 3600;
+        }
 
         // Summary: "INT-0001 – Objektname" (fallback: Adresse, then Kundenname)
         $summary = $obj->ref;
@@ -182,18 +193,14 @@ if ($resql) {
         if ($isAllDay) {
             // RFC 5545: all-day events use VALUE=DATE (date only, no time)
             // DTEND is exclusive: must be the day AFTER the last day of the event
+            // The stored end day is the last day of the event (backend 00:00, PWA 23:59)
             echo "DTSTART;VALUE=DATE:".$dateStartStr."\r\n";
-            if ($timeEndVal === '23:59') {
-                $dtEndAllDay = date('Ymd', strtotime(substr($dateeRaw, 0, 10).' +1 day'));
-            } elseif ($timeEndVal === '00:00' && $dateEndStr > $dateStartStr) {
-                $dtEndAllDay = $dateEndStr; // already midnight of next day → exclusive end
-            } else {
-                $dtEndAllDay = date('Ymd', strtotime(substr($dateoRaw, 0, 10).' +1 day'));
-            }
+            $lastDay = ($dateEndStr !== '' && $dateEndStr >= $dateStartStr) ? substr($dateeRaw, 0, 10) : substr($dateoRaw, 0, 10);
+            $dtEndAllDay = gmdate('Ymd', strtotime($lastDay.' 12:00:00 UTC') + 86400);
             echo "DTEND;VALUE=DATE:".$dtEndAllDay."\r\n";
         } else {
-            echo "DTSTART:".icsDate($ts_start)."\r\n";
-            echo "DTEND:".icsDate($ts_end)."\r\n";
+            echo "DTSTART;TZID=Europe/Berlin:".gmdate('Ymd\THis', $wallStart)."\r\n";
+            echo "DTEND;TZID=Europe/Berlin:".gmdate('Ymd\THis', $wallEnd)."\r\n";
         }
 
         echo icsFold("SUMMARY:".icsEscape($summary))."\r\n";

@@ -33,6 +33,8 @@ class InterventionDetail extends CommonObject
     public $acceptance_date;
     public $acceptance_defect_free;
     public $acceptance_note;
+    // Completion notice instead of an on-site acceptance (v6.3): nobody on site may accept
+    public $completion_notice;
     public $instruction_done;
     public $testbook_handed;
     public $date_creation;
@@ -42,6 +44,34 @@ class InterventionDetail extends CommonObject
     public function __construct(DoliDB $db)
     {
         $this->db = $db;
+    }
+
+    /**
+     * Add columns introduced after the module was activated (no module restart needed).
+     * Must run outside a transaction: ALTER TABLE commits implicitly.
+     *
+     * @param DoliDB $db Database handler
+     * @return void
+     */
+    public static function ensureSchema($db)
+    {
+        static $checked = false;
+        if ($checked || getDolGlobalInt('EQUIPMENTMANAGER_DB_COMPLETION_NOTICE')) {
+            return;
+        }
+        $checked = true;
+
+        $table = MAIN_DB_PREFIX.'equipmentmanager_intervention_detail';
+        $sqlCheck = "SHOW COLUMNS FROM ".$table." LIKE 'completion_notice'";
+        $res = $db->query($sqlCheck);
+        if ($res && $db->num_rows($res) == 0) {
+            $db->query("ALTER TABLE ".$table." ADD COLUMN completion_notice TINYINT(1) NOT NULL DEFAULT 0 AFTER acceptance_note");
+            $res = $db->query($sqlCheck);
+        }
+        if ($res && $db->num_rows($res) > 0) {
+            require_once DOL_DOCUMENT_ROOT.'/core/lib/admin.lib.php';
+            dolibarr_set_const($db, 'EQUIPMENTMANAGER_DB_COMPLETION_NOTICE', '1', 'chaine', 0, '', 0);
+        }
     }
 
     /**
@@ -56,6 +86,8 @@ class InterventionDetail extends CommonObject
         if (empty($this->entry_number)) {
             $this->entry_number = $this->getNextEntryNumber($this->fk_intervention, $this->fk_equipment);
         }
+
+        self::ensureSchema($this->db);
 
         $this->db->begin();
 
@@ -80,6 +112,7 @@ class InterventionDetail extends CommonObject
         $sql .= "acceptance_date,";
         $sql .= "acceptance_defect_free,";
         $sql .= "acceptance_note,";
+        $sql .= "completion_notice,";
         $sql .= "instruction_done,";
         $sql .= "testbook_handed,";
         $sql .= "date_creation,";
@@ -105,6 +138,7 @@ class InterventionDetail extends CommonObject
         $sql .= ($this->acceptance_date ? "'".$this->db->idate($this->acceptance_date)."'" : "NULL").",";
         $sql .= (int)$this->acceptance_defect_free.",";
         $sql .= ($this->acceptance_note ? "'".$this->db->escape($this->acceptance_note)."'" : "NULL").",";
+        $sql .= (int)$this->completion_notice.",";
         $sql .= (int)$this->instruction_done.",";
         $sql .= (int)$this->testbook_handed.",";
         $sql .= "'".$this->db->idate($now)."',";
@@ -237,6 +271,7 @@ class InterventionDetail extends CommonObject
         $this->acceptance_date = isset($obj->acceptance_date) ? $this->db->jdate($obj->acceptance_date) : null;
         $this->acceptance_defect_free = $obj->acceptance_defect_free ?? 1;
         $this->acceptance_note = $obj->acceptance_note ?? null;
+        $this->completion_notice = $obj->completion_notice ?? 0;
         $this->instruction_done = $obj->instruction_done ?? 0;
         $this->testbook_handed = $obj->testbook_handed ?? 0;
         $this->date_creation = $this->db->jdate($obj->date_creation);
@@ -318,6 +353,8 @@ class InterventionDetail extends CommonObject
     {
         $error = 0;
 
+        self::ensureSchema($this->db);
+
         $this->db->begin();
 
         $sql = "UPDATE ".MAIN_DB_PREFIX.$this->table_element." SET";
@@ -338,6 +375,7 @@ class InterventionDetail extends CommonObject
         $sql .= " acceptance_date = ".($this->acceptance_date ? "'".$this->db->idate($this->acceptance_date)."'" : "NULL").",";
         $sql .= " acceptance_defect_free = ".(int)$this->acceptance_defect_free.",";
         $sql .= " acceptance_note = ".($this->acceptance_note ? "'".$this->db->escape($this->acceptance_note)."'" : "NULL").",";
+        $sql .= " completion_notice = ".(int)$this->completion_notice.",";
         $sql .= " instruction_done = ".(int)$this->instruction_done.",";
         $sql .= " testbook_handed = ".(int)$this->testbook_handed.",";
         $sql .= " fk_user_modif = ".(int)$user->id;
