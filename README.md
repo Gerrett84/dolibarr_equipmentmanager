@@ -1,6 +1,6 @@
 # Dolibarr Equipment Manager
 
-**Version 6.2.2** | Professionelle Anlagenverwaltung mit PWA, Checklisten & Wartungsplanung
+**Version 6.3.0** | Professionelle Anlagenverwaltung mit PWA, Checklisten & Wartungsplanung
 
 [![Dolibarr](https://img.shields.io/badge/Dolibarr-16.0%2B-blue.svg)](https://www.dolibarr.org)
 [![License](https://img.shields.io/badge/license-GPL--3.0-green.svg)](LICENSE)
@@ -11,6 +11,16 @@
 -----
 
 ## Features
+
+### NEU in v6.3.0: Outlook-Kalender, Fertigstellungsmitteilung & Anhänge wählbar
+
+- **Outlook-Kalender** – Serviceaufträge mit Termin landen als echte Termine im Outlook-Kalender des zugewiesenen Technikers (Microsoft 365, Microsoft Graph) und werden bei Änderungen von Termin, Techniker, Objektadresse oder Status nachgezogen; für Kollegen mit Kalenderfreigabe sichtbar. Neuer Reiter „Outlook-Kalender“ in den Moduleinstellungen
+- **Fertigstellungsmitteilung** – bei Montage, wenn vor Ort niemand abnahmeberechtigt ist: statt der Abnahme wird ein Schreiben an den Auftraggeber erzeugt (Fertigstellung, Nachfrist zur Abnahme, fiktive Abnahme). Briefkopf wie die Dolibarr-Dokumente, Text in den Moduleinstellungen änderbar, Vorschau in der PWA über „Fertigstellung“ 🏁
+- **Abnahmeprotokoll neu gestaltet** – gleicher Briefkopf wie Angebot, Auftrag und Rechnung (Logo, Absender, Auftraggeber mit Objektadresse, Fußzeile), je Anlage ein übersichtlicher Block
+- **PWA: übersichtlichere Abnahme** – oben nur „Fertigstellungsmitteilung“ oder „Abnahme durchführen“; erst mit „Abnahme durchführen“ erscheinen Inbetriebnahme, Ergebnis, Einweisung und Prüfbuch
+- **E-Mail-Anhänge wählbar** – der Servicebericht ist immer dabei, Abnahmeprotokoll, Fertigstellungsmitteilung und Checklisten sind vorgewählt, hochgeladene Fotos und Videos lassen sich zusätzlich anhaken. Die interne Mängelliste wird nie angeboten
+- **Videos** – in der PWA lassen sich Videos zum Auftrag hochladen und direkt in der App abspielen (auch auf dem iPhone)
+- **Fix Kalender-Abo:** Termine im iPhone-Kalender waren um 1–2 Stunden verschoben, mehrtägige ganztägige Aufträge einen Tag zu kurz
 
 ### NEU in v6.2.2: Übersichtliche PWA-Einstellungen, Versionsanzeige & Anleitung in der App
 
@@ -382,6 +392,38 @@ chmod -R 755 equipmentmanager
 -----
 
 ## Changelog
+
+### v6.3.0 (2026-12-16)
+
+> **Update-Hinweis:** Modulordner ersetzen – kein Aus- und Einschalten nötig (neue Tabelle, neue Spalte und der geplante Job für Outlook werden bei Bedarf selbst angelegt) – und auf den Geräten die PWA einmal online öffnen (neuer Service Worker, Cache v82). Für Video-Uploads muss PHP genügend große Uploads erlauben, z. B. `upload_max_filesize = 100M` und `post_max_size = 110M` (Debian-Standard: 2M/8M). Der Outlook-Kalender ist optional, siehe unten.
+
+**Outlook-Kalender (Microsoft 365)**
+- Serviceaufträge mit Termin werden als Termine in den Outlook-Kalender jedes zugewiesenen Technikers („Beteiligter am Serviceauftrag“) geschrieben und bei Änderungen von Termin, Technikern, Objektadresse oder Status angepasst; nur in eine Richtung (Dolibarr → Outlook). Entfernte Termine oder Techniker löschen den Termin, in Outlook gelöschte Termine werden neu angelegt; erledigte Aufträge bleiben stehen
+- Zugriff über Microsoft Graph mit der Anwendungsberechtigung `Calendars.ReadWrite` (Standard, braucht einmal die Zustimmung eines Administrators) oder ersatzweise über die Anmeldung eines Kontos, dem die Kollegen ihren Kalender freigeben. Client-ID, Geheimnis und Mandant kommen aus dem Microsoft-Eintrag des Dolibarr-Moduls OAuth
+- Abgleich direkt nach dem Speichern (Trigger und Terminänderungen über Kalender, PWA und API) und zusätzlich alle 10 Minuten als geplanter Job `EqmOutlookCalendarSync`, den die Einstellungsseite anlegt
+- Neuer Reiter „Outlook-Kalender“: Zugriffsart, Benutzer (keiner vorgewählt, Postfach-Status je Benutzer), Kategorie, „Verbindung testen“, „Jetzt abgleichen“. Adressen ohne Microsoft-365-Postfach (z. B. Subunternehmer) werden gemerkt und übersprungen; sie nutzen weiter das Kalender-Abo
+- Zeiten gehen als Ortszeit mit der Zeitzone der Firma an Outlook. Neue Tabelle `llx_equipmentmanager_outlook_event` (Zuordnung Auftrag/Techniker → Termin)
+
+**Fertigstellungsmitteilung**
+- Montage-Einträge können statt „Abnahme durchführen“ die Fertigstellungsmitteilung wählen (niemand vor Ort abnahmeberechtigt); beides schließt sich aus
+- Neue PDF `Fertigstellungsmitteilung_<REF>.pdf` mit dem Briefkopf der Dolibarr-Dokumente: Objektadresse im Empfängerfeld, rechts Serviceauftrag und Auftragsnummer, Tabelle „Seriennummern der <Firma>“ mit Bezeichnung und Standort, danach der Brieftext. Wird bei der Freigabe und über „Erzeugen“ im Backend geschrieben und an E-Mails (PWA und Backend) angehängt
+- Brieftext unter *Moduleinstellungen → PDF & Design* änderbar (`{company}` = eigener Firmenname), „Zurücksetzen“ stellt die Vorlage wieder her
+- PWA-Knopf „Fertigstellung“ 🏁 zeigt die Mitteilung als Vorschau, auch vor der Freigabe (es wird nichts gespeichert)
+- Neue Spalte `intervention_detail.completion_notice`, wird beim ersten Aufruf automatisch angelegt
+
+**Abnahmeprotokoll**
+- Neu aufgebaut auf demselben Briefkopf (gemeinsame Basisklasse `pdf_emletter`): je Anlage ein gerahmter Block mit Nummer und Bezeichnung, Details, Spalten Inbetriebnahme | Abnahme (neu: „Ergebnis: mangelfrei“), Kästchen für Einweisung und Prüfbuch; Unterschriften unten auf der Seite
+- Freigabe und PWA-Vorschau nutzen dieselbe Klasse
+- Fix: Die Vorschau einer einzelnen Anlage überschrieb das gespeicherte Protokoll, das an E-Mails angehängt wird
+
+**PWA**
+- Abschnitt „Inbetriebnahme & Abnahme“: oben „Fertigstellungsmitteilung“ und „Abnahme durchführen“, alle weiteren Felder erst bei „Abnahme durchführen“. Ältere Einträge mit Inbetriebnahme, Einweisung oder Prüfbuch öffnen mit angehakter Abnahme, es geht nichts verloren
+- E-Mail: Servicebericht fest (unterschriebene Fassung bevorzugt), vorgewählt Abnahmeprotokoll, Fertigstellungsmitteilung und Checklisten-PDF; wählbar nur hochgeladene Fotos und Videos. Interne Mängelliste, einzelne Checklisten, sonstige PDFs und die Mangel-Fotos aus dem Servicebericht werden nie angeboten und auch serverseitig nicht verschickt. Hinweis ab 20 MB Anhängen. `email-info` liefert zusätzlich `report` und `documents`, ältere App-Stände funktionieren weiter
+- Upload nimmt auch Videos (mp4, mov, m4v); Abspielen in der App, auch per Tipp auf den Dateinamen. `pdf_proxy.php` beantwortet dafür Range-Anfragen (206), die Safari braucht
+- Dokumentliste: lange Dateinamen werden nach zwei Zeilen gekürzt, Vorschau- und Löschknopf bleiben sichtbar; Upload-Fehler zeigen den Grund vom Server
+
+**Kalender-Abo (iCal)**
+- Termine werden als Ortszeit mit `TZID=Europe/Berlin` und `VTIMEZONE` exportiert statt als UTC (waren im iPhone-Kalender um 1–2 Stunden verschoben); mehrtägige ganztägige Aufträge enden jetzt am richtigen Tag
 
 ### v6.2.2 (2026-12-11)
 
@@ -965,6 +1007,6 @@ GPL v3 oder höher
 
 -----
 
-**Current Version:** 6.2.2
+**Current Version:** 6.3.0
 **Released:** Dezember 2026
 **Compatibility:** Dolibarr 16.0+ (getestet mit 22.x bis 24.0)
