@@ -828,11 +828,18 @@ function handleIntervention($method, $parts, $input) {
 
             $sqlHist  = "SELECT DISTINCT f.rowid, f.ref, f.dateo AS date_start, f.datee AS date_end,";
             $sqlHist .= " f.fk_statut AS status, f.description, f.signed_status,";
-            $sqlHist .= " u.lastname, u.firstname";
+            // Technician = "Beteiligter am Serviceauftrag" (INTERVENING), not the author of the
+            // order (orders are usually created in the office); same as the backend order list
+            $techName = "COALESCE(NULLIF(TRIM(CONCAT_WS(' ', ut.firstname, ut.lastname)), ''), ut.login)";
+            $sqlHist .= " (SELECT GROUP_CONCAT(".$techName." ORDER BY ".$techName." SEPARATOR ', ')";
+            $sqlHist .= " FROM ".MAIN_DB_PREFIX."element_contact ec";
+            $sqlHist .= " JOIN ".MAIN_DB_PREFIX."c_type_contact tc ON tc.rowid = ec.fk_c_type_contact";
+            $sqlHist .= " AND tc.element = 'fichinter' AND tc.source = 'internal' AND tc.code = 'INTERVENING'";
+            $sqlHist .= " JOIN ".MAIN_DB_PREFIX."user ut ON ut.rowid = ec.fk_socpeople";
+            $sqlHist .= " WHERE ec.element_id = f.rowid) AS tech_names";
             $sqlHist .= " FROM ".MAIN_DB_PREFIX."fichinter f";
             $sqlHist .= " JOIN ".MAIN_DB_PREFIX."equipmentmanager_intervention_link l2 ON l2.fk_intervention = f.rowid";
             $sqlHist .= " JOIN ".MAIN_DB_PREFIX."equipmentmanager_equipment e2 ON e2.rowid = l2.fk_equipment";
-            $sqlHist .= " LEFT JOIN ".MAIN_DB_PREFIX."user u ON u.rowid = f.fk_user_author";
             $sqlHist .= " WHERE e2.fk_address = ".(int)$currentAddressId;
             $sqlHist .= " AND f.rowid != ".(int)$id;
             $sqlHist .= " ORDER BY COALESCE(f.dateo, f.tms) DESC LIMIT 50";
@@ -846,7 +853,7 @@ function handleIntervention($method, $parts, $input) {
                     'status'       => (int)$row->status,
                     'signed_status' => (int)$row->signed_status,
                     'description'  => $row->description,
-                    'technician'   => trim($row->lastname . ' ' . $row->firstname),
+                    'technician'   => (string) $row->tech_names,
                 ];
             }
         }
