@@ -227,7 +227,7 @@ class pdf_acceptanceprotocol extends pdf_emletter
         // Title bar: equipment number and label
         $pdf->SetFillColor(230, 230, 230);
         $pdf->RoundedRect($x, $y0, $w, $barH, $this->corner_radius, '1001', 'F');
-        $pdf->SetTextColor(0, 0, 60);
+        $pdf->SetTextColor(...EqmPdfHead::titleColor());
         $pdf->SetFont('', 'B', $fs);
         $pdf->SetXY($x + $pad, $y0 + 1.5);
         $pdf->Cell($numberW, $lineH, $outputlangs->convToOutputCharset($eq->equipment_number), 0, 0, 'L');
@@ -246,7 +246,7 @@ class pdf_acceptanceprotocol extends pdf_emletter
         // Commissioning (left) and acceptance (right)
         foreach (array(array($x, 'Inbetriebnahme', $left), array($x + $colW, 'Abnahme', $right)) as $col) {
             list($cx, $title, $rows) = $col;
-            $pdf->SetTextColor(0, 0, 60);
+            $pdf->SetTextColor(...EqmPdfHead::titleColor());
             $pdf->SetFont('', 'B', $fs - 1);
             $pdf->SetXY($cx + $pad, $yCols + 1.5);
             $pdf->Cell($colW - 2 * $pad, $lineH, $title, 0, 0, 'L');

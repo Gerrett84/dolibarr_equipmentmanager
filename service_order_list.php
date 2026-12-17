@@ -53,12 +53,11 @@ $search_societe  = GETPOST('search_societe', 'alpha');
 
 $sortfield = GETPOST('sortfield', 'aZ09comma');
 $sortorder = GETPOST('sortorder', 'aZ09comma');
-if (!$sortfield) {
+// Sortable columns only (the value goes into ORDER BY); tech_names = technician column
+if (!in_array($sortfield, array('f.ref', 's.nom', 'f.dateo', 'tech_names'), true)) {
     $sortfield = 'f.dateo';
 }
-if (!$sortorder) {
-    $sortorder = 'DESC';
-}
+$sortorder = (strtoupper($sortorder) === 'ASC') ? 'ASC' : 'DESC';
 
 $limit  = $conf->liste_limit ? $conf->liste_limit : 25;
 $page   = GETPOSTISSET('pageplusone') ? (GETPOST('pageplusone', 'int') - 1) : GETPOST('page', 'int');
@@ -87,7 +86,7 @@ function buildStatusFilter($status, $prefix = 'f')
 $showObjAddress  = getDolGlobalString('EQUIPMENTMANAGER_SOL_COL_OBJADDRESS',  '1') != '0';
 $showNbAnlagen   = getDolGlobalString('EQUIPMENTMANAGER_SOL_COL_NBANLAGEN',   '0') != '0';
 $showTypes       = getDolGlobalString('EQUIPMENTMANAGER_SOL_COL_TYPES',       '0') != '0';
-$showDescription = getDolGlobalString('EQUIPMENTMANAGER_SOL_COL_DESCRIPTION', '0') != '0';
+$showDescription = getDolGlobalString('EQUIPMENTMANAGER_SOL_COL_DESCRIPTION', '1') != '0';
 $showTech        = getDolGlobalString('EQUIPMENTMANAGER_SOL_COL_TECH',        '1') != '0';
 $showTermin      = getDolGlobalString('EQUIPMENTMANAGER_SOL_COL_TERMIN',      '1') != '0';
 
@@ -98,7 +97,15 @@ dol_include_once('/equipmentmanager/class/equipment.class.php');
 Equipment::ensureInterventionAddressTable($db);
 $sql  = "SELECT f.rowid, f.ref, f.fk_soc, f.fk_statut, f.dateo, f.datee, f.datec, f.description,";
 $sql .= " s.nom as societe_name,";
-$sql .= " u.login, u.lastname, u.firstname,";
+// Technician = "Beteiligter am Serviceauftrag" (INTERVENING), like the PWA and the Outlook
+// calendar - not the author of the order (orders are usually created in the office)
+$techName = "COALESCE(NULLIF(TRIM(CONCAT_WS(' ', ut.firstname, ut.lastname)), ''), ut.login)";
+$sql .= " (SELECT GROUP_CONCAT(".$techName." ORDER BY ".$techName." SEPARATOR ', ')";
+$sql .= " FROM ".MAIN_DB_PREFIX."element_contact as ec";
+$sql .= " JOIN ".MAIN_DB_PREFIX."c_type_contact as tc ON tc.rowid = ec.fk_c_type_contact";
+$sql .= " AND tc.element = 'fichinter' AND tc.source = 'internal' AND tc.code = 'INTERVENING'";
+$sql .= " JOIN ".MAIN_DB_PREFIX."user as ut ON ut.rowid = ec.fk_socpeople";
+$sql .= " WHERE ec.element_id = f.rowid) as tech_names,";
 $sql .= " MIN(addr_s.address) as obj_address,";
 $sql .= " MIN(addr_s.zip) as obj_zip,";
 $sql .= " MIN(addr_s.town) as obj_town,";
@@ -106,7 +113,6 @@ $sql .= " COUNT(DISTINCT eid.fk_equipment) as nb_equipment,";
 $sql .= " GROUP_CONCAT(DISTINCT eq.equipment_type ORDER BY eq.equipment_type SEPARATOR ',') as equipment_types";
 $sql .= " FROM ".MAIN_DB_PREFIX."fichinter as f";
 $sql .= " LEFT JOIN ".MAIN_DB_PREFIX."societe as s ON s.rowid = f.fk_soc";
-$sql .= " LEFT JOIN ".MAIN_DB_PREFIX."user as u ON u.rowid = f.fk_user_author";
 $sql .= " LEFT JOIN ".MAIN_DB_PREFIX."equipmentmanager_intervention_detail as eid ON eid.fk_intervention = f.rowid AND eid.fk_equipment IS NOT NULL";
 $sql .= " LEFT JOIN ".MAIN_DB_PREFIX."equipmentmanager_equipment as eq ON eq.rowid = eid.fk_equipment";
 // Objektadresse via linked equipment (equipmentmanager_intervention_link, set as soon as
@@ -126,13 +132,22 @@ if ($search_societe) {
     $sql .= " AND s.nom LIKE '%".$db->escape($search_societe)."%'";
 }
 $sql .= " GROUP BY f.rowid";
+$orderBy = array();
 // When viewing "Alle": sort by status priority (Offen→Abrechnen→Abgeschlossen) first, then by selected sort
 if ($status == -1) {
-    $sql .= " ORDER BY CASE f.fk_statut WHEN 0 THEN 1 WHEN 1 THEN 2 WHEN 2 THEN 2 WHEN 3 THEN 3 ELSE 4 END ASC";
-    $sql .= ", ".$db->sanitize($sortfield)." ".$db->sanitize($sortorder);
-} else {
-    $sql .= $db->order($sortfield, $sortorder);
+    $orderBy[] = "CASE f.fk_statut WHEN 0 THEN 1 WHEN 1 THEN 2 WHEN 2 THEN 2 WHEN 3 THEN 3 ELSE 4 END ASC";
 }
+// Orders without technician last in both directions
+if ($sortfield == 'tech_names') {
+    $orderBy[] = "(tech_names IS NULL) ASC";
+}
+$orderBy[] = $sortfield." ".$sortorder;
+// Same company or technician: newest appointment first
+if ($sortfield != 'f.dateo') {
+    $orderBy[] = "f.dateo DESC";
+}
+$orderBy[] = "f.rowid DESC";
+$sql .= " ORDER BY ".implode(", ", $orderBy);
 
 // Count total for pagination
 $sqlcount  = "SELECT COUNT(DISTINCT f.rowid) as nb";
@@ -248,7 +263,7 @@ if ($showDescription) { print '<th class="liste_titre">'.$langs->trans('ServiceO
 if ($showNbAnlagen)   { print '<th class="liste_titre center">'.$langs->trans('ServiceOrderColNbAnlagen').'</th>'; }
 if ($showTypes)       { print '<th class="liste_titre">'.$langs->trans('ServiceOrderColTypes').'</th>'; }
 if ($showTermin)      { print '<th class="liste_titre"><a href="?status='.(int)$status.$typeQs.'&sortfield=f.dateo&sortorder='.($sortfield=='f.dateo'&&$sortorder=='ASC'?'DESC':'ASC').'">'.$langs->trans('Termin').'</a></th>'; }
-if ($showTech)        { print '<th class="liste_titre">'.$langs->trans('ServiceOrderColTech').'</th>'; }
+if ($showTech)        { print '<th class="liste_titre"><a href="?status='.(int)$status.$typeQs.'&sortfield=tech_names&sortorder='.($sortfield=='tech_names'&&$sortorder=='ASC'?'DESC':'ASC').'">'.$langs->trans('ServiceOrderColTech').'</a></th>'; }
 print '<th class="liste_titre right">'.$langs->trans('Status').'</th>';
 print '</tr></thead>';
 print '<tbody>';
@@ -381,11 +396,7 @@ if ($resql) {
 
         // Technician
         if ($showTech) {
-            $techname = trim($obj->firstname.' '.$obj->lastname);
-            if (!$techname) {
-                $techname = $obj->login;
-            }
-            print '<td>'.dol_escape_htmltag($techname).'</td>';
+            print '<td>'.($obj->tech_names !== null && $obj->tech_names !== '' ? dol_escape_htmltag($obj->tech_names) : '—').'</td>';
         }
 
         // Status

@@ -16,6 +16,8 @@ dol_include_once('/equipmentmanager/class/equipment.class.php');
 dol_include_once('/equipmentmanager/class/interventiondetail.class.php');
 dol_include_once('/equipmentmanager/class/interventionmaterial.class.php');
 dol_include_once('/equipmentmanager/class/defectmaterial.class.php');
+dol_include_once('/equipmentmanager/class/pdf_emfooter.class.php');
+dol_include_once('/equipmentmanager/class/pdf_emhead.class.php');
 
 /**
  * Class to generate PDF for Fichinter with Equipment Manager details
@@ -52,6 +54,33 @@ class pdf_equipmentmanager extends ModelePDFFicheinter
      * @var string
      */
     public $version = 'dolibarr';
+
+    /**
+     * Lowest position for content on a page, above the footer (set in write_file)
+     * @var float
+     */
+    protected $bottomLimit = 272;
+
+    /** Space needed below the last section for the signatures (10 mm gap + 45 mm block) */
+    const SIGNATURE_SPACE = 55;
+
+    /**
+     * Page head shared with the letters and checklists
+     * @var EqmPdfHead|null
+     */
+    protected $head = null;
+
+    /**
+     * Body start on following pages (below their head)
+     * @var float
+     */
+    protected $pageTop = 15;
+
+    /**
+     * Pages that already have their head (others get it at the end)
+     * @var array<int,bool>
+     */
+    protected $headedPages = array();
 
     /**
      * Constructor
@@ -180,7 +209,10 @@ class pdf_equipmentmanager extends ModelePDFFicheinter
             }
 
             $pdf->SetMargins($this->marge_gauche, $this->marge_haute, $this->marge_droite);
-            $pdf->SetAutoPageBreak(1, 0);
+            // Footer of the Dolibarr documents on every page: content (also automatic page
+            // breaks of long texts) stays above it
+            $this->bottomLimit = EqmPdfFooter::bottomLimit($outputlangs, 'FICHINTER_FREE_TEXT', $object);
+            $pdf->SetAutoPageBreak(1, $this->page_hauteur - $this->bottomLimit);
 
             // New page
             $pdf->AddPage();
@@ -188,20 +220,16 @@ class pdf_equipmentmanager extends ModelePDFFicheinter
                 $pdf->useTemplate($tplidx);
             }
             $pagenb++;
-            $top_shift = $this->_pagehead($pdf, $object, 1, $outputlangs);
+            $this->head = null;
+            $bodyTop = $this->_pagehead($pdf, $object, 1, $outputlangs);
+            $this->headedPages = array(1 => true);
+            $this->pageTop = getDolGlobalString('MAIN_PDF_DONOTREPEAT_HEAD') ? $this->marge_haute + 5 : $this->head->followingTop;
+            // Automatic page breaks (long texts) continue below the head of the following pages
+            $pdf->SetTopMargin($this->pageTop);
             $pdf->SetFont('', '', $default_font_size - 1);
             $pdf->SetTextColor(0, 0, 0);
 
-            $tab_top = 90;
-            $tab_top_newpage = (!empty($conf->global->MAIN_PDF_DONOTREPEAT_HEAD) ? 10 : 50);
-            $tab_height = 130;
-            $tab_height_newpage = 150;
-
-            $height_note = 0;
-
-            $iniY = $tab_top + 7;
-            $curY = $tab_top + 7;
-            $nexY = $tab_top + 7;
+            $curY = $bodyTop;
 
             // Get linked equipments with link_type
             $sql = "SELECT fk_equipment, link_type FROM ".MAIN_DB_PREFIX."equipmentmanager_intervention_link";
@@ -295,23 +323,18 @@ class pdf_equipmentmanager extends ModelePDFFicheinter
                         $estimated_height += 6 + (count($materials) * 5);
                     }
 
-                    // Available space on page (leave margin for footer)
-                    $page_bottom = $this->page_hauteur - $this->marge_basse - 15;
-                    $available_space = $page_bottom - $curY;
+                    // Available space on page (above the footer)
+                    $available_space = $this->bottomLimit - $curY;
 
-                    // For last section: signatures are fixed at page_hauteur-67 (=230mm on A4).
-                    // The post-render collision check fires when contentY > signatureY-10 = 220mm.
-                    // Reserve exactly page_bottom - 220mm = 52mm so both checks stay in sync.
-                    $signatureSpace = $is_last ? ($page_bottom - ($this->page_hauteur - 77)) : 0;
+                    // Last section: keep room for the signatures below it (same limit as the
+                    // placement of the signatures after the summary)
+                    $signatureSpace = $is_last ? self::SIGNATURE_SPACE : 0;
                     $total_needed = $estimated_height + $signatureSpace;
 
                     // Add new page if section (+ signature for last) won't fit
                     if ($available_space < $total_needed) {
-                        $pdf->AddPage();
+                        $curY = $this->_newPage($pdf, $object, $outputlangs);
                         $pagenb++;
-                        // Start at top of new page (after small margin)
-                        $curY = $this->marge_haute + 5;
-                        $pdf->SetY($curY);
                     }
 
                     // Render equipment section with all entries
@@ -354,15 +377,12 @@ class pdf_equipmentmanager extends ModelePDFFicheinter
                         $estimated_height += 6 + (count($generalMaterials) * 5);
                     }
 
-                    $page_bottom = $this->page_hauteur - $this->marge_basse - 15;
-                    $available_space = $page_bottom - $curY;
-                    $signatureSpace = $page_bottom - ($this->page_hauteur - 77); // = 52mm on A4, matches collision check
+                    $available_space = $this->bottomLimit - $curY;
+                    $signatureSpace = self::SIGNATURE_SPACE;
 
                     if ($available_space < $estimated_height + $signatureSpace) {
-                        $pdf->AddPage();
+                        $curY = $this->_newPage($pdf, $object, $outputlangs);
                         $pagenb++;
-                        $curY = $this->marge_haute + 5;
-                        $pdf->SetY($curY);
                     }
 
                     // Render general entries section
@@ -409,22 +429,30 @@ class pdf_equipmentmanager extends ModelePDFFicheinter
             $signatureHeight = 45; // label (5) + box (25) + text (4) + buffer
             $contentY = $pdf->GetY();
             $signatureY = $contentY + 10;
-            // Page bottom limit: leave room for footer (marge_basse + 8mm)
-            $sigPageLimit = $this->page_hauteur - $this->marge_basse - 8;
-            if ($signatureY + $signatureHeight > $sigPageLimit) {
-                // Doesn't fit: new page, fall back to default bottom position
-                $pdf->AddPage();
+            if ($signatureY + $signatureHeight > $this->bottomLimit) {
+                // Doesn't fit: new page, signatures at the bottom of it (above the footer)
+                $this->_newPage($pdf, $object, $outputlangs);
                 $pagenb++;
-                $signatureY = $this->page_hauteur - 67;
+                $signatureY = $this->bottomLimit - $signatureHeight;
             }
 
             $this->_renderSignatures($pdf, $object, $signatureY, $outputlangs, $default_font_size);
 
-            // Footer
-            $this->_pagefoot($pdf, $object, $outputlangs);
-            if (method_exists($pdf, 'AliasNbPages')) {
-                $pdf->AliasNbPages();
+            // Pages opened by an automatic page break (very long texts) get their head now,
+            // without the background image: that would cover the content
+            if (!getDolGlobalString('MAIN_PDF_DONOTREPEAT_HEAD')) {
+                for ($i = 2; $i <= $pdf->getNumPages(); $i++) {
+                    if (empty($this->headedPages[$i])) {
+                        $pdf->setPage($i);
+                        $pdf->SetAutoPageBreak(false, 0);
+                        $this->_pagehead($pdf, $object, 0, $outputlangs, false);
+                    }
+                }
+                $pdf->lastPage();
             }
+
+            // Footer of the Dolibarr documents (company details, page number) on every page
+            EqmPdfFooter::drawAll($pdf, $outputlangs, 'FICHINTER_FREE_TEXT', $object);
 
             $pdf->Close();
             $pdf->Output($file, 'F');
@@ -471,226 +499,47 @@ class pdf_equipmentmanager extends ModelePDFFicheinter
     }
 
     /**
-     * Show page header
+     * Show page header: the head of all documents of the module (EqmPdfHead), like the core
+     * templates - logo and title block, on the first page the sender and recipient frames
      *
      * @param TCPDF $pdf PDF object
      * @param Fichinter $object Object fichinter
      * @param int $showaddress Show address (1=yes, 0=no)
      * @param Translate $outputlangs Output language object
-     * @return int Top position after header
+     * @param bool $withBackground Background image of the PDF setup (only on an empty page)
+     * @return float Position where the body starts
      */
-    protected function _pagehead(&$pdf, $object, $showaddress, $outputlangs)
+    protected function _pagehead(&$pdf, $object, $showaddress, $outputlangs, $withBackground = true)
     {
-        global $conf, $langs, $mysoc;
-
-        $default_font_size = pdf_getPDFFontSize($outputlangs);
-
-        pdf_pagehead($pdf, $outputlangs, $this->page_hauteur);
-
-        $pdf->SetTextColor(...Equipment::getBrandColorRgb(0, 0, 60));
-        $pdf->SetFont('', 'B', $default_font_size + 3);
-
-        $posy = $this->marge_haute;
-        $posx = $this->page_largeur - $this->marge_droite - 100;
-
-        $pdf->SetXY($this->marge_gauche, $posy);
-
-        // Logo (moderately increased size)
-        $logo = $conf->mycompany->dir_output.'/logos/'.$mysoc->logo;
-        if ($mysoc->logo) {
-            if (is_readable($logo)) {
-                $height = pdf_getHeightForLogo($logo);
-                $pdf->Image($logo, $this->marge_gauche, $posy, 0, $height * 1.3);  // Increased logo size by 30%
-            } else {
-                $pdf->SetTextColor(200, 0, 0);
-                $pdf->SetFont('', 'B', $default_font_size - 2);
-                $pdf->MultiCell(100, 3, $outputlangs->transnoentities("ErrorLogoFileNotFound", $logo), 0, 'L');
-                $pdf->MultiCell(100, 3, $outputlangs->transnoentities("ErrorGoToGlobalSetup"), 0, 'L');
-            }
-        } else {
-            $pdf->MultiCell(100, 4, $outputlangs->convToOutputCharset($mysoc->name), 0, 'L');
+        if ($this->head === null) {
+            $this->head = new EqmPdfHead($this->db);
         }
+        // Date of the work; orders without a planned date show their release or creation date
+        $date = !empty($object->dateo) ? $object->dateo : (!empty($object->datev) ? $object->datev : $object->datec);
+        $lines = EqmPdfHead::standardLines($this->db, $object, $outputlangs, $date);
 
-        // Title
-        $pdf->SetFont('', 'B', $default_font_size + 3);
-        $pdf->SetXY($posx, $posy);
-        $pdf->SetTextColor(...Equipment::getBrandColorRgb(0, 0, 60));
-        $pdf->MultiCell(100, 4, "Serviceauftrag - Arbeitsbericht", '', 'R');
+        return $this->head->draw($pdf, $object, "Serviceauftrag - Arbeitsbericht", $lines, $showaddress, $outputlangs, $withBackground);
+    }
 
-        $pdf->SetFont('', '', $default_font_size);
-        $posy += 5;
-        $pdf->SetXY($posx, $posy);
-        $pdf->SetTextColor(...Equipment::getBrandColorRgb(0, 0, 60));
-        $pdf->MultiCell(100, 4, $outputlangs->transnoentities("Ref")." : ".$outputlangs->convToOutputCharset($object->ref), '', 'R');
-
-        // Date
-        $posy += 4;
-        $pdf->SetXY($posx, $posy);
-        $pdf->SetTextColor(...Equipment::getBrandColorRgb(0, 0, 60));
-        $pdf->MultiCell(100, 4, $outputlangs->transnoentities("Date")." : ".dol_print_date($object->dateo, 'day', false, $outputlangs, true), '', 'R');
-
-        // Customer number (get from thirdparty)
-        if ($object->socid > 0) {
-            require_once DOL_DOCUMENT_ROOT.'/societe/class/societe.class.php';
-            $soc = new Societe($this->db);
-            $soc->fetch($object->socid);
-
-            if (!empty($soc->code_client)) {
-                $posy += 4;
-                $pdf->SetXY($posx, $posy);
-                $pdf->SetTextColor(...Equipment::getBrandColorRgb(0, 0, 60));
-                $pdf->MultiCell(100, 4, $outputlangs->transnoentities("CustomerCode")." : ".$soc->code_client, '', 'R');
-            }
+    /**
+     * New page for the body: head of the following pages (unless MAIN_PDF_DONOTREPEAT_HEAD)
+     *
+     * @param TCPDF $pdf PDF object
+     * @param Fichinter $object Object fichinter
+     * @param Translate $outputlangs Output language object
+     * @return float Position where the body continues
+     */
+    protected function _newPage(&$pdf, $object, $outputlangs)
+    {
+        $pdf->AddPage();
+        if (!getDolGlobalString('MAIN_PDF_DONOTREPEAT_HEAD')) {
+            $this->_pagehead($pdf, $object, 0, $outputlangs);
+            $this->headedPages[$pdf->getPage()] = true;
         }
+        $pdf->SetTextColor(0, 0, 0);
+        $pdf->SetY($this->pageTop);
 
-        // Ihr Zeichen (customer reference)
-        if (!empty($object->ref_client)) {
-            $posy += 4;
-            $pdf->SetXY($posx, $posy);
-            $pdf->SetTextColor(...Equipment::getBrandColorRgb(0, 0, 60));
-            $pdf->MultiCell(100, 4, "Ihr Zeichen : ".$outputlangs->convToOutputCharset($object->ref_client), '', 'R');
-        }
-
-        // Auftragsnummer (linked order - handles both link directions)
-        $sql_order = "SELECT c.ref FROM ".MAIN_DB_PREFIX."commande c";
-        $sql_order .= " INNER JOIN ".MAIN_DB_PREFIX."element_element ee ON";
-        $sql_order .= " (ee.fk_source = c.rowid AND ee.sourcetype = 'commande' AND ee.fk_target = ".(int)$object->id." AND ee.targettype = 'fichinter')";
-        $sql_order .= " OR (ee.fk_target = c.rowid AND ee.targettype = 'commande' AND ee.fk_source = ".(int)$object->id." AND ee.sourcetype = 'fichinter')";
-        $sql_order .= " LIMIT 1";
-        $res_order = $this->db->query($sql_order);
-        if ($res_order && $this->db->num_rows($res_order) > 0) {
-            $row_order = $this->db->fetch_object($res_order);
-            $posy += 4;
-            $pdf->SetXY($posx, $posy);
-            $pdf->SetTextColor(...Equipment::getBrandColorRgb(0, 0, 60));
-            $pdf->MultiCell(100, 4, "Auftragsnr. : ".$outputlangs->convToOutputCharset($row_order->ref), '', 'R');
-            $this->db->free($res_order);
-        }
-
-        if ($showaddress) {
-            // Left side: Customer - with background and phone/email
-            $posy = 42;
-            $posx = $this->marge_gauche;
-
-            if ($object->socid > 0) {
-                require_once DOL_DOCUMENT_ROOT.'/societe/class/societe.class.php';
-                $soc = new Societe($this->db);
-                $soc->fetch($object->socid);
-
-                $pdf->SetXY($posx, $posy);
-                $pdf->SetFillColor(230, 230, 230);
-                $pdf->SetDrawColor(230, 230, 230);
-                $pdf->Rect($posx, $posy, 82, 50, 'F'); // Larger box for customer + object address
-
-                // Customer name
-                $pdf->SetXY($posx + 2, $posy + 2);
-                $pdf->SetFont('', 'B', $default_font_size);
-                $pdf->SetDrawColor(0, 0, 0);
-                $pdf->MultiCell(78, 4, $outputlangs->convToOutputCharset($soc->name), 0, 'L');
-
-                // Customer address
-                $pdf->SetFont('', '', $default_font_size - 1);
-                $curY = $pdf->GetY();
-                if ($soc->address) {
-                    $pdf->SetXY($posx + 2, $curY);
-                    $pdf->MultiCell(78, 3, $outputlangs->convToOutputCharset($soc->address), 0, 'L');
-                    $curY = $pdf->GetY();
-                }
-
-                $pdf->SetXY($posx + 2, $curY);
-                $pdf->MultiCell(78, 3, $soc->zip.' '.$soc->town, 0, 'L');
-                $curY = $pdf->GetY();
-
-                // Phone
-                if ($soc->phone) {
-                    $pdf->SetXY($posx + 2, $curY);
-                    $pdf->MultiCell(78, 3, $outputlangs->transnoentities("Phone").": ".$soc->phone, 0, 'L');
-                    $curY = $pdf->GetY();
-                }
-
-                // Email
-                if ($soc->email) {
-                    $pdf->SetXY($posx + 2, $curY);
-                    $pdf->MultiCell(78, 3, $outputlangs->transnoentities("Email").": ".$soc->email, 0, 'L');
-                    $curY = $pdf->GetY();
-                }
-
-                // Object/Site address - via linked equipment's fk_address (Objektadresse)
-                $pdf->SetFont('', '', $default_font_size - 2);
-                $objectAddr = '';
-
-                require_once DOL_DOCUMENT_ROOT.'/custom/equipmentmanager/class/equipment.class.php';
-                $addrCompany = Equipment::getObjectAddressForDocument($this->db, 'fichinter', $object->id);
-                if ($addrCompany !== null) {
-                    if ($addrCompany->name) {
-                        $objectAddr .= $addrCompany->name."\n";
-                    }
-                    if ($addrCompany->address) {
-                        $objectAddr .= $addrCompany->address."\n";
-                    }
-                    if ($addrCompany->zip || $addrCompany->town) {
-                        $objectAddr .= trim($addrCompany->zip.' '.$addrCompany->town);
-                    }
-                    $objectAddr = trim($objectAddr);
-                }
-
-
-                // Only display if we have an object address
-                if (!empty($objectAddr)) {
-                    $curY += 2;
-                    $pdf->SetXY($posx + 2, $curY);
-                    $pdf->SetFont('', 'B', $default_font_size - 2);
-                    $pdf->MultiCell(78, 3, "Objektadresse:", 0, 'L');
-                    $curY = $pdf->GetY();
-
-                    $pdf->SetFont('', '', $default_font_size - 2);
-                    $pdf->SetXY($posx + 2, $curY);
-                    $pdf->MultiCell(78, 3, $outputlangs->convToOutputCharset($objectAddr), 0, 'L');
-                }
-            }
-
-            // Right side: Company - with border only
-            // Position at right edge with same margin as description table
-            $posx = $this->page_largeur - $this->marge_droite - 82;
-            $pdf->SetFont('', '', $default_font_size - 1);
-            $pdf->SetXY($posx, $posy);
-            $pdf->SetDrawColor(0, 0, 0);
-            $pdf->Rect($posx, $posy, 82, 50); // Increased height for phone/email
-
-            // Company name
-            $pdf->SetXY($posx + 2, $posy + 2);
-            $pdf->SetFont('', 'B', $default_font_size);
-            $pdf->MultiCell(78, 4, $outputlangs->convToOutputCharset($mysoc->name), 0, 'L');
-
-            // Company address
-            $pdf->SetFont('', '', $default_font_size - 1);
-            $curY = $pdf->GetY();
-            if ($mysoc->address) {
-                $pdf->SetXY($posx + 2, $curY);
-                $pdf->MultiCell(78, 3, $outputlangs->convToOutputCharset($mysoc->address), 0, 'L');
-                $curY = $pdf->GetY();
-            }
-
-            $pdf->SetXY($posx + 2, $curY);
-            $pdf->MultiCell(78, 3, $mysoc->zip.' '.$mysoc->town, 0, 'L');
-            $curY = $pdf->GetY();
-
-            // Phone
-            if ($mysoc->phone) {
-                $pdf->SetXY($posx + 2, $curY);
-                $pdf->MultiCell(78, 3, $outputlangs->transnoentities("Phone").": ".$mysoc->phone, 0, 'L');
-                $curY = $pdf->GetY();
-            }
-
-            // Email
-            if ($mysoc->email) {
-                $pdf->SetXY($posx + 2, $curY);
-                $pdf->MultiCell(78, 3, $outputlangs->transnoentities("Email").": ".$mysoc->email, 0, 'L');
-                $curY = $pdf->GetY();
-            }
-        }
-
-        return $posy + 55; // Space for larger customer box (50mm) with object address
+        return $this->pageTop;
     }
 
     /**
@@ -840,9 +689,8 @@ class pdf_equipmentmanager extends ModelePDFFicheinter
                         $photoMaxWidth = 40;
 
                         // Check page break for photo
-                        if ($curY + $photoMaxHeight + 5 > $this->page_hauteur - 20) {
-                            $pdf->AddPage();
-                            $curY = $this->marge_haute + 5;
+                        if ($curY + $photoMaxHeight + 5 > $this->bottomLimit) {
+                            $curY = $this->_newPage($pdf, $object, $outputlangs);
                         }
 
                         // Draw photo without border, same indent as text
@@ -1054,9 +902,8 @@ class pdf_equipmentmanager extends ModelePDFFicheinter
                         $photoMaxWidth = 40;
 
                         // Check page break for photo
-                        if ($curY + $photoMaxHeight + 5 > $this->page_hauteur - 20) {
-                            $pdf->AddPage();
-                            $curY = $this->marge_haute + 5;
+                        if ($curY + $photoMaxHeight + 5 > $this->bottomLimit) {
+                            $curY = $this->_newPage($pdf, $object, $outputlangs);
                         }
 
                         // Draw photo without border, same indent as text
@@ -1330,23 +1177,6 @@ class pdf_equipmentmanager extends ModelePDFFicheinter
 
         // Note: Online signature will be added by Dolibarr's signature module below these boxes
         // as "Unterschrift: DD.MM.YYYY - Name"
-    }
-
-    /**
-     * Show page footer
-     *
-     * @param TCPDF $pdf PDF object
-     * @param Fichinter $object Object fichinter
-     * @param Translate $outputlangs Output language object
-     * @return int Height of footer
-     */
-    protected function _pagefoot(&$pdf, $object, $outputlangs)
-    {
-        global $conf;
-
-        $default_font_size = pdf_getPDFFontSize($outputlangs);
-
-        return pdf_pagefoot($pdf, $outputlangs, 'FICHINTER_FREE_TEXT', $conf->mycompany, $this->marge_basse, $this->marge_gauche, $this->page_hauteur, $object);
     }
 
     /**
