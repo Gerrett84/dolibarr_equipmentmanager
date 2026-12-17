@@ -1916,6 +1916,7 @@ class ServiceReportApp {
         }
 
         document.getElementById('entryWorkDone').value = entry.work_done || '';
+        document.getElementById('entryWorkDone').classList.remove('field-missing');
         document.getElementById('entryIssuesFound').value = entry.issues_found || '';
 
         // Load entry photo if exists
@@ -2060,6 +2061,7 @@ class ServiceReportApp {
         document.getElementById('entryTimeEnd').value = '';
         document.getElementById('timeRangePreview').textContent = '';
         document.getElementById('entryWorkDone').value = '';
+        document.getElementById('entryWorkDone').classList.remove('field-missing');
         document.getElementById('entryIssuesFound').value = '';
 
         // Clear defect materials (v4.2) - hidden for new entries
@@ -2186,6 +2188,15 @@ class ServiceReportApp {
             this.showToast('Auftrag ist freigegeben – Speichern nicht möglich');
             return;
         }
+        // v6.3.2: no entry without a description of the work done (defects stay optional)
+        const workDoneEl = document.getElementById('entryWorkDone');
+        if (!workDoneEl.value.trim()) {
+            workDoneEl.classList.add('field-missing');
+            workDoneEl.focus();
+            this.showToast('Bitte „Durchgeführte Arbeiten“ ausfüllen');
+            return;
+        }
+        workDoneEl.classList.remove('field-missing');
         const mode = this._timeMode || 'duration';
         let totalMinutes = 0;
         let workStartTime = null, workEndTime = null;

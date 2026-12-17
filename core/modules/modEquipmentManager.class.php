@@ -616,6 +616,10 @@ class modEquipmentManager extends DolibarrModules
             dol_syslog("Error registering PDF template: ".$db->lasterror(), LOG_ERR);
         }
 
+        // "Objektadresse" field on quotes, orders and invoices
+        dol_include_once('/equipmentmanager/class/equipment.class.php');
+        Equipment::ensureDocumentAddressFields($db);
+
         $this->_init(array(), $options);
 
         return 1;

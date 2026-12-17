@@ -47,6 +47,14 @@ class ActionsEquipmentManager
     public function __construct($db)
     {
         $this->db = $db;
+        // Installs updated by replacing the module folder: add the "Objektadresse" field
+        // of quotes, orders and invoices once (no query after that, see the constant)
+        if (!getDolGlobalInt('EQUIPMENTMANAGER_DOC_ADDRESS_FIELD')) {
+            dol_include_once('/equipmentmanager/class/equipment.class.php');
+            if (class_exists('Equipment')) {
+                Equipment::ensureDocumentAddressFields($db);
+            }
+        }
     }
 
     /**
@@ -209,8 +217,8 @@ class ActionsEquipmentManager
             return 0;
         }
 
-        // Get the Objektadresse via the document's linked equipment
-        require_once DOL_DOCUMENT_ROOT.'/custom/equipmentmanager/class/equipment.class.php';
+        // Get the Objektadresse of the document (field, linked equipment or source document)
+        dol_include_once('/equipmentmanager/class/equipment.class.php');
         $addrCompany = Equipment::getObjectAddressForDocument($this->db, $object->element, $object->id);
 
         // If no Objektadresse found, let normal address building happen
@@ -218,52 +226,15 @@ class ActionsEquipmentManager
             return 0;
         }
 
-        // Now we need to build the complete address ourselves
-        // Get parameters from hook
+        // The customer address exactly as Dolibarr builds it (VAT number, country, details as set
+        // up); without the object, so this hook leaves that call alone
+        require_once DOL_DOCUMENT_ROOT.'/core/lib/pdf.lib.php';
         $outputlangs = $parameters['outputlangs'];
-        $targetcompany = $parameters['targetcompany'];
-        $targetcontact = $parameters['targetcontact'];
-        $usecontact = $parameters['usecontact'];
-        $sourcecompany = $parameters['sourcecompany'];
-
-        $stringaddress = '';
-
-        // Build target address (same logic as core pdf_build_address for mode='target')
-        if ($usecontact && is_object($targetcontact)) {
-            // Contact name
-            $stringaddress .= $outputlangs->convToOutputCharset($targetcontact->getFullName($outputlangs, 1));
-
-            // Contact or company address
-            if (!empty($targetcontact->address)) {
-                $stringaddress .= ($stringaddress ? "\n" : '').$outputlangs->convToOutputCharset(dol_format_address($targetcontact))."\n";
-            } elseif (is_object($targetcompany)) {
-                $companytouseforaddress = $targetcompany;
-                if ($targetcontact->socid > 0 && $targetcontact->socid != $targetcompany->id) {
-                    $targetcontact->fetch_thirdparty();
-                    $companytouseforaddress = $targetcontact->thirdparty;
-                }
-                $stringaddress .= ($stringaddress ? "\n" : '').$outputlangs->convToOutputCharset(dol_format_address($companytouseforaddress))."\n";
-            }
-
-            // Country
-            if (!empty($targetcontact->country_code) && $targetcontact->country_code != $sourcecompany->country_code) {
-                $stringaddress .= ($stringaddress ? "\n" : '').$outputlangs->convToOutputCharset($outputlangs->transnoentitiesnoconv("Country".$targetcontact->country_code));
-            } elseif (empty($targetcontact->country_code) && !empty($targetcompany->country_code) && ($targetcompany->country_code != $sourcecompany->country_code)) {
-                $stringaddress .= ($stringaddress ? "\n" : '').$outputlangs->convToOutputCharset($outputlangs->transnoentitiesnoconv("Country".$targetcompany->country_code));
-            }
-        } else {
-            // No contact, use company address
-            if (is_object($targetcompany)) {
-                $stringaddress .= $outputlangs->convToOutputCharset(dol_format_address($targetcompany))."\n";
-                // Country
-                if (!empty($targetcompany->country_code) && $targetcompany->country_code != $sourcecompany->country_code) {
-                    $stringaddress .= ($stringaddress ? "\n" : '').$outputlangs->convToOutputCharset($outputlangs->transnoentitiesnoconv("Country".$targetcompany->country_code));
-                }
-            }
-        }
+        $stringaddress = pdf_build_address($outputlangs, $parameters['sourcecompany'], $parameters['targetcompany'], $parameters['targetcontact'], $parameters['usecontact'], $parameters['mode']);
+        $stringaddress = is_string($stringaddress) ? rtrim($stringaddress)."\n" : '';
 
         // Now append Objektadresse
-        $langs->load("equipmentmanager@equipmentmanager");
+        $outputlangs->load("equipmentmanager@equipmentmanager");
 
         $stringaddress .= "\n".$outputlangs->transnoentities("ObjectAddress").":\n";
 
@@ -695,7 +666,18 @@ class ActionsEquipmentManager
      */
     public function formObjectOptions($parameters, &$object, &$action, $hookmanager)
     {
-        if (!is_object($object) || $object->element !== 'societe') {
+        // The hook manager does not clear it: output of an earlier hook method would be printed again
+        $this->resprints = '';
+        if (!is_object($object)) {
+            return 0;
+        }
+        if (in_array($object->element, array('propal', 'commande', 'facture'), true)) {
+            return $this->fillDocumentAddressField($object, $action);
+        }
+        if ($object->element === 'fichinter') {
+            return $this->printInterventionAddressRow($object, $action);
+        }
+        if ($object->element !== 'societe') {
             return 0;
         }
         if (!in_array($action, array('create', 'edit'))) {
@@ -721,6 +703,111 @@ class ActionsEquipmentManager
         });
         </script>';
 
+        return 0;
+    }
+
+    /**
+     * Card of a quote, order or invoice: an empty "Objektadresse" field shows the address the
+     * document uses anyway (its equipment, or the quote/order/service order it was made from)
+     * and keeps it from then on - the same address the Anlagen tab and the PDF show.
+     *
+     * @param CommonObject $object Quote, order or invoice
+     * @param string       $action Action
+     * @return int 0
+     */
+    private function fillDocumentAddressField($object, $action)
+    {
+        if (empty($object->id) || $action === 'create' || !getDolGlobalInt('EQUIPMENTMANAGER_DOC_ADDRESS_FIELD')) {
+            return 0;
+        }
+        dol_include_once('/equipmentmanager/class/equipment.class.php');
+        if (!class_exists('Equipment')) {
+            return 0;
+        }
+        $key = 'options_'.Equipment::DOC_ADDRESS_FIELD;
+        if (!empty($object->array_options[$key])) {
+            return 0;
+        }
+        $addr = Equipment::getObjectAddressForDocument($this->db, $object->element, (int) $object->id);
+        if ($addr !== null) {
+            $object->array_options[$key] = (int) $addr->id;
+        }
+        return 0;
+    }
+
+    /**
+     * Card of a service order: row "Objektadresse" (the address of the order, as in the Anlagen
+     * tab), changeable with the pencil while no equipment is linked. Saving goes through the
+     * set_address action of the Anlagen tab (same checks, Outlook update).
+     *
+     * @param Fichinter $object Service order
+     * @param string    $action Action
+     * @return int 0
+     */
+    private function printInterventionAddressRow($object, $action)
+    {
+        global $langs, $user;
+
+        if (empty($object->id) || $action === 'create') {
+            return 0;
+        }
+        dol_include_once('/equipmentmanager/class/equipment.class.php');
+        if (!class_exists('Equipment') || !Equipment::isObjectAddressMigrated()) {
+            return 0;
+        }
+        $langs->load('equipmentmanager@equipmentmanager');
+        $id = (int) $object->id;
+        $addressId = Equipment::getInterventionAddressId($this->db, $id);
+        $canEdit = $user->hasRight('ficheinter', 'creer');
+        $res = $this->db->query("SELECT COUNT(*) AS nb FROM ".MAIN_DB_PREFIX."equipmentmanager_intervention_link WHERE fk_intervention = ".$id);
+        $nbLinked = ($res && ($obj = $this->db->fetch_object($res))) ? (int) $obj->nb : 0;
+        $editing = ($action === 'edit_eqm_address' && $canEdit && $nbLinked === 0);
+        $cardUrl = DOL_URL_ROOT.'/fichinter/card.php?id='.$id;
+
+        $out = '<tr class="field_eqm_object_address"><td>';
+        $out .= '<table class="nobordernopadding centpercent"><tr><td>'.$langs->trans('ObjectAddress').'</td>';
+        if ($canEdit && !$editing) {
+            $out .= '<td class="right">';
+            if ($nbLinked > 0) {
+                $out .= img_picto($langs->trans('EquipmentAddressLockedHint'), 'lock', 'class="opacitymedium"');
+            } else {
+                $out .= '<a class="editfielda" href="'.$cardUrl.'&action=edit_eqm_address&token='.newToken().'">'.img_edit($langs->trans('Modify'), 1).'</a>';
+            }
+            $out .= '</td>';
+        }
+        $out .= '</tr></table></td><td>';
+        if ($editing) {
+            require_once DOL_DOCUMENT_ROOT.'/core/lib/ajax.lib.php';
+            $out .= '<form method="POST" action="'.dol_buildpath('/equipmentmanager/intervention_equipment.php', 1).'">';
+            $out .= '<input type="hidden" name="token" value="'.newToken().'">';
+            $out .= '<input type="hidden" name="id" value="'.$id.'">';
+            $out .= '<input type="hidden" name="action" value="set_address">';
+            $out .= '<input type="hidden" name="backto" value="card">';
+            $out .= '<select name="fk_address" id="eqm_card_address" class="flat minwidth300">';
+            if ($addressId <= 0) {
+                $out .= '<option value="">&nbsp;</option>';
+            }
+            $resAll = $this->db->query("SELECT s.rowid, s.nom, s.town FROM ".MAIN_DB_PREFIX."societe s"
+                ." INNER JOIN ".MAIN_DB_PREFIX."societe_extrafields se ON se.fk_object = s.rowid AND se.equipmentmanager_object_address = 1"
+                ." WHERE s.entity IN (".getEntity('societe').") ORDER BY s.town, s.nom");
+            while ($resAll && ($oa = $this->db->fetch_object($resAll))) {
+                $out .= '<option value="'.((int) $oa->rowid).'"'.((int) $oa->rowid === $addressId ? ' selected' : '').'>';
+                $out .= dol_escape_htmltag($oa->nom.($oa->town ? ' - '.$oa->town : '')).'</option>';
+            }
+            $out .= '</select>';
+            $out .= ajax_combobox('eqm_card_address');
+            $out .= ' <input type="submit" class="button smallpaddingimp" value="'.dol_escape_htmltag($langs->trans('Modify')).'">';
+            $out .= ' <a class="button button-cancel smallpaddingimp" href="'.$cardUrl.'">'.$langs->trans('Cancel').'</a>';
+            $out .= '</form>';
+        } elseif ($addressId > 0) {
+            require_once DOL_DOCUMENT_ROOT.'/societe/class/societe.class.php';
+            $soc = new Societe($this->db);
+            if ($soc->fetch($addressId) > 0) {
+                $out .= $soc->getNomUrl(1, '', 0, 0, -1, 1).($soc->town ? ' - '.dol_escape_htmltag($soc->town) : '');
+            }
+        }
+        $out .= '</td></tr>';
+        $this->resprints = $out;
         return 0;
     }
 

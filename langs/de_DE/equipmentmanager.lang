@@ -589,6 +589,8 @@ NotApplicable=Nicht vorhanden
 # Checklist UI
 CheckPoint=Prüfpunkt
 ChecklistContinued=Fortsetzung
+PdfBlackTemplateDescription=Wie „%s“ von Dolibarr, aber mit schwarzer statt dunkelblauer Schrift im Kopf und bei den Summen, „Objektadresse:“ fett und ohne „Von“/„An“ und Empfängerrahmen (passend zu Servicebericht, Checkliste und Abnahmeprotokoll)
+PdfBlueTemplateDescription=Wie „%s“ von Dolibarr in der eigenen dunkelblauen Schrift, aber mit „Objektadresse:“ fett und ohne „Von“/„An“ und Empfängerrahmen (wie Servicebericht, Checkliste und Abnahmeprotokoll)
 Result=Ergebnis
 DefectPhoto=Mangel-Foto
 DefectMaterials=Material für Mängelbeseitigung
@@ -908,6 +910,12 @@ ObjectAddressLockedHint = fest für diesen Auftrag – ändern nur ohne verknüp
 SetAsObjectAddress = Als Objektadresse festlegen
 SetAsObjectAddressHint = Die Objektadresse gilt für den ganzen Auftrag und ist in der PWA nicht änderbar. Anlagen können auch später (z. B. vor Ort) ausgewählt werden.
 ChooseObjectAddressFirst = Bitte zuerst die Objektadresse wählen und festlegen – danach können Anlagen dieser Adresse hinzugefügt werden.
+
+# v6.3.2: Objektadresse directly on quotes, orders and invoices; work done required
+ObjectAddressSetOnDocument = Objektadresse festgelegt
+SetAsObjectAddressDocHint = Sie steht dann im Angebot, Auftrag und in der Rechnung, auch ohne Anlagen. Ändern geht auch direkt auf der Karte im Feld „Objektadresse“.
+ObjectAddressFieldHelp = Erscheint auf dem PDF unter dem Kunden und wird beim Umwandeln (Angebot → Auftrag → Rechnung) übernommen. Ist es leer, wird es aus den verknüpften Anlagen bzw. dem Vorgängerbeleg gefüllt.
+WorkDoneRequired = Bitte „Durchgeführte Arbeiten“ ausfüllen – ohne diese Angabe kann der Eintrag nicht gespeichert werden.
 
 # PWA user guide
 PwaManual=Anleitung in der PWA (PDF)
