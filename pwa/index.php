@@ -2978,10 +2978,10 @@ $pwaLogoOpaque = ($pwaLogo && $pwaLogo['opaque']);
             trustedDevice: <?php echo $trustedDeviceInfo ? json_encode($trustedDeviceInfo) : 'null'; ?>
         };
     </script>
-    <script src="install.js?v=6.3.1"></script>
+    <script src="install.js?v=6.3.2"></script>
     <script src="db.js?v=6.1.8b"></script>
-    <script src="app.js?v=6.3.1"></script>
-    <script src="update.js?v=6.3.1"></script>
+    <script src="app.js?v=6.3.2"></script>
+    <script src="update.js?v=6.3.2"></script>
     <script>
         // Update hint: a few seconds after each start, if the server has a newer version
         (function () {
