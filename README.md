@@ -1,6 +1,6 @@
 # Dolibarr Equipment Manager
 
-**Version 6.3.1** | Professionelle Anlagenverwaltung mit PWA, Checklisten & Wartungsplanung
+**Version 6.3.2** | Professionelle Anlagenverwaltung mit PWA, Checklisten & Wartungsplanung
 
 [![Dolibarr](https://img.shields.io/badge/Dolibarr-16.0%2B-blue.svg)](https://www.dolibarr.org)
 [![License](https://img.shields.io/badge/license-GPL--3.0-green.svg)](LICENSE)
@@ -11,6 +11,13 @@
 -----
 
 ## Features
+
+### NEU in v6.3.2: Objektadresse ohne Anlage, Pflichtfeld & neue Dokumentvorlagen
+
+- **Objektadresse ohne Anlage** – Angebot, Auftrag und Rechnung haben auf der Karte ein eigenes Feld „Objektadresse“; im Anlagen-Reiter von Angebot und Auftrag lässt sie sich auch ohne Anlage festlegen oder ändern. Das Feld wandert beim Umwandeln Angebot → Auftrag → Rechnung mit; ist es leer, wird es aus den verknüpften Anlagen bzw. dem Vorgängerbeleg gefüllt. Rechnungen zeigen die Objektadresse jetzt ebenfalls
+- **Serviceauftrag: Objektadresse auf der Karte** – neue Zeile, ohne Anlagen mit Stift zum Ändern, mit Anlagen gesperrt (Schloss)
+- **„Durchgeführte Arbeiten“ ist Pflicht** – in PWA, Backend und API lässt sich kein Anlagen-Eintrag ohne Text speichern (Mängel bleiben optional). Im Servicebericht erscheinen nur noch Anlagen mit Eintrag
+- **Neue Dokumentvorlagen für Angebot, Auftrag und Rechnung** – `cyan_black`, `eratosthene_black`, `sponge_black` mit schwarzer Schrift wie die Dokumente des Moduls und `cyan_blue`, `eratosthene_blue`, `sponge_blue` im Dolibarr-Blau. Beide mit „Objektadresse:“ fett und ohne „Von“/„An“ und Empfängerrahmen (die Dokumente gehen per E-Mail raus); Servicebericht, Checklisten, Abnahmeprotokoll und Fertigstellungsmitteilung haben denselben Adressblock
 
 ### NEU in v6.3.1: Einheitliche Dokumente & Techniker in der Auftragsliste
 
@@ -398,6 +405,25 @@ chmod -R 755 equipmentmanager
 -----
 
 ## Changelog
+
+### v6.3.2 (2026-12-17)
+
+> **Update-Hinweis:** Modulordner ersetzen – kein Aus- und Einschalten nötig – und auf den Geräten die PWA einmal online öffnen (Cache v84). Das Feld „Objektadresse“ wird beim ersten Seitenaufruf nach dem Update angelegt; bestehende Angebote und Aufträge mit Anlagen bekommen dabei die Adresse ihrer Anlage eingetragen. Die neuen Vorlagen unter *Einstellungen → Module → Angebote / Aufträge / Rechnungen* aktivieren und als Standard setzen. Ob die USt-IdNr. des Kunden in der Adresse steht, regelt die Dolibarr-Option „Umsatzsteuer-ID ausblenden“ (*Einstellungen → PDF*) – jetzt auch bei Belegen mit Objektadresse.
+
+**Objektadresse**
+- Neues Extrafield `eqm_object_address` (Auswahl der als Objektadresse markierten Partner) auf Angebot, Auftrag und Rechnung, auch nach der Freigabe änderbar; Dolibarr übernimmt es beim Umwandeln. Angelegt per `Equipment::ensureDocumentAddressFields()` beim Einschalten des Moduls und einmalig beim ersten Seitenaufruf (`EQUIPMENTMANAGER_DOC_ADDRESS_FIELD`)
+- Ermittlung: Feld → verknüpfte Anlagen → Vorgängerbeleg (Auftrag: Angebot; Rechnung: Serviceauftrag, Auftrag, Angebot). Was gefunden wird, landet im Feld, damit Karte, Anlagen-Reiter und PDF dasselbe zeigen
+- Anlagen-Reiter von Angebot und Auftrag: „Als Objektadresse festlegen“ / „Ändern“ ohne Anlage; Anlagen einer anderen Objektadresse werden abgelehnt
+- Serviceauftrag-Karte: Zeile „Objektadresse“ (Stift ohne Anlagen, Schloss mit Anlagen), speichert über denselben Weg wie der Anlagen-Reiter
+- PDF-Hook `pdf_build_address`: die Kundenadresse baut jetzt Dolibarr selbst (USt-IdNr., Land, Zusatzangaben nach Einstellung), das Modul hängt nur die Objektadresse an. Vorher fehlte die USt-IdNr., sobald eine Objektadresse gedruckt wurde
+
+**Einträge und Servicebericht**
+- „Durchgeführte Arbeiten“ ist Pflicht: PWA (Stern, rote Markierung, Hinweis; nur Leerzeichen gelten als leer), Backend-Formular (Browser- und Serverprüfung) und API (HTTP 400)
+- Servicebericht-PDF: Anlagen ohne Eintrag werden nicht mehr gedruckt
+
+**Dokumentvorlagen**
+- `pdf_cyan_black`, `pdf_eratosthene_black`, `pdf_sponge_black` und die `_blue`-Varianten erben von den Dolibarr-Vorlagen und geben in `_pagehead`/`drawTotalTable` einen Stellvertreter des PDF-Objekts weiter (`EqmPdfBlackText`): Dunkelblau wird Schwarz (nur `_black`), „Objektadresse:“ fett, „Von“/„An“ und der Rahmen um den Empfänger entfallen. Ist die Adresse länger, rückt die Tabelle auf Seite 1 nach unten (auf Rechnungen mit Abstand zum Girocode). Alles andere bleibt die Dolibarr-Vorlage, auch deren künftige Änderungen
+- Modul-PDFs (`EqmPdfHead`): ebenfalls ohne „Von“/„An“ und Empfängerrahmen, „Objektadresse:“ fett
 
 ### v6.3.1 (2026-12-17)
 
@@ -1030,6 +1056,6 @@ GPL v3 oder höher
 
 -----
 
-**Current Version:** 6.3.1
+**Current Version:** 6.3.2
 **Released:** Dezember 2026
 **Compatibility:** Dolibarr 16.0+ (getestet mit 22.x bis 24.0)
