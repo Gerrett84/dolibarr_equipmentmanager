@@ -104,6 +104,11 @@ if ($action == 'set_address' && $permissiontoadd) {
             setEventMessages($db->lasterror(), null, 'errors');
         }
     }
+    // Changed on the card of the order (row "Objektadresse", v6.3.2): back to the card
+    if (GETPOST('backto', 'aZ09') === 'card') {
+        header("Location: ".DOL_URL_ROOT."/fichinter/card.php?id=".$object->id);
+        exit;
+    }
     header("Location: ".$_SERVER["PHP_SELF"]."?id=".$object->id);
     exit;
 }

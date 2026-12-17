@@ -252,10 +252,28 @@ class pdf_equipmentmanager extends ModelePDFFicheinter
                 $this->db->free($resql);
             }
 
+            // v6.3.2: equipment without an entry is not printed (material or recommendations
+            // for it count as well)
+            $equipment_list = array_values(array_filter($equipment_list, function ($equipment) use ($object) {
+                $helper = new InterventionDetail($this->db);
+                $withDuration = in_array($equipment->link_type, array('service', 'montage'));
+                foreach ($helper->fetchAllByInterventionEquipment($object->id, $equipment->id) as $entry) {
+                    if (self::entryHasContent($entry, $withDuration) || trim((string) $entry->recommendations) !== '') {
+                        return true;
+                    }
+                }
+                return count(InterventionMaterial::fetchAllForEquipment($this->db, $object->id, $equipment->id)) > 0;
+            }));
+
             // Check for general entries (without equipment)
             $generalDetailHelper = new InterventionDetail($this->db);
             $generalEntries = $generalDetailHelper->fetchAllByInterventionEquipment($object->id, null);
-            $hasGeneralEntries = (count($generalEntries) > 0);
+            $hasGeneralEntries = false;
+            foreach ($generalEntries as $entry) {
+                if (self::entryHasContent($entry, true) || trim((string) $entry->recommendations) !== '') {
+                    $hasGeneralEntries = true;
+                }
+            }
 
             // Display equipment sections
             if (count($equipment_list) > 0 || $hasGeneralEntries) {
@@ -543,6 +561,21 @@ class pdf_equipmentmanager extends ModelePDFFicheinter
     }
 
     /**
+     * Whether an entry has something to print (v6.3.2): work done, defects, a defect photo or,
+     * for service and installation, working time. Entries holding only internal notes or the
+     * recommendations of the equipment are not printed as entries.
+     *
+     * @param InterventionDetail $entry        Entry
+     * @param bool               $withDuration Working time counts (service, installation)
+     * @return bool
+     */
+    protected static function entryHasContent($entry, $withDuration)
+    {
+        return trim((string) $entry->work_done) !== '' || trim((string) $entry->issues_found) !== ''
+            || !empty($entry->photo) || ($withDuration && (int) $entry->work_duration > 0);
+    }
+
+    /**
      * Render equipment section
      *
      * @param TCPDF $pdf PDF object
@@ -609,6 +642,12 @@ class pdf_equipmentmanager extends ModelePDFFicheinter
                 $recommendations = $entry->recommendations;
             }
         }
+
+        // Entries without anything to print (e.g. only internal notes or the recommendations) are left out
+        $withDuration = isset($equipment->link_type) && in_array($equipment->link_type, array('service', 'montage'));
+        $entries = array_values(array_filter($entries, function ($entry) use ($withDuration) {
+            return self::entryHasContent($entry, $withDuration);
+        }));
 
         // Render each entry
         $entryCount = count($entries);
@@ -824,6 +863,11 @@ class pdf_equipmentmanager extends ModelePDFFicheinter
                 $recommendations = $entry->recommendations;
             }
         }
+
+        // Entries without anything to print (e.g. only internal notes or the recommendations) are left out
+        $entries = array_values(array_filter($entries, function ($entry) {
+            return self::entryHasContent($entry, true);
+        }));
 
         // Render each entry
         $entryCount = count($entries);

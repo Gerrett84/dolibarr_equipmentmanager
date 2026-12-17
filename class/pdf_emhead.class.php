@@ -18,6 +18,7 @@
 require_once DOL_DOCUMENT_ROOT.'/core/lib/pdf.lib.php';
 require_once DOL_DOCUMENT_ROOT.'/core/lib/company.lib.php';
 dol_include_once('/equipmentmanager/class/equipment.class.php');
+dol_include_once('/equipmentmanager/class/pdf_blacktext.class.php');
 
 class EqmPdfHead
 {
@@ -255,6 +256,9 @@ class EqmPdfHead
         }
         $widthrecbox = getDolGlobalString('MAIN_PDF_USE_ISO_LOCATION') ? 92 : 82;
 
+        // Grey sender box, no "Von"/"An" and no frame around the recipient address: the documents
+        // go out by e-mail, not in window envelopes (same on quotes, orders and invoices with the
+        // templates of the module)
         $pdf->SetTextColor(0, 0, 0);
         if (!getDolGlobalString('MAIN_PDF_NO_SENDER_FRAME')) {
             $pdf->SetFillColor(230, 230, 230);
@@ -271,7 +275,7 @@ class EqmPdfHead
         $pdf->SetFont('', '', $default_font_size - 1);
         $pdf->MultiCell($widthrecbox - 2, 4, $carac_emetteur, 0, 'L');
 
-        // Recipient frame
+        // Recipient address
         if (is_object($fichinter->thirdparty)) {
             $posy = $framesTop;
             $posx = $this->page_largeur - $this->marge_droite - $recWidth;
@@ -281,16 +285,14 @@ class EqmPdfHead
 
             $pdf->SetTextColor(0, 0, 0);
             $pdf->SetDrawColor(128, 128, 128);
-            if (!getDolGlobalString('MAIN_PDF_NO_RECIPENT_FRAME')) {
-                $pdf->RoundedRect($posx, $posy, $recWidth, $hautcadre, $this->corner_radius, '1234', 'D');
-            }
             $pdf->SetXY($posx + 2, $posy + 3);
             $pdf->SetFont('', 'B', $default_font_size);
             $pdf->MultiCell($recWidth - 2, 2, $carac_client_name, 0, 'L');
             $posy = $pdf->getY();
             $pdf->SetFont('', '', $default_font_size - 1);
             $pdf->SetXY($posx + 2, $posy);
-            $pdf->MultiCell($recWidth - 2, 4, $carac_client, 0, 'L');
+            // "Objektadresse:" in bold, like on quotes, orders and invoices with the templates of the module
+            EqmPdfBlackText::multiCellBoldLine($pdf, $recWidth - 2, 4, $carac_client, $outputlangs->transnoentities('ObjectAddress').':', 'L');
         }
 
         $pdf->SetTextColor(0, 0, 0);
