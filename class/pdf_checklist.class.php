@@ -11,12 +11,47 @@
 require_once DOL_DOCUMENT_ROOT.'/core/lib/company.lib.php';
 require_once DOL_DOCUMENT_ROOT.'/core/lib/pdf.lib.php';
 require_once DOL_DOCUMENT_ROOT.'/core/lib/date.lib.php';
+dol_include_once('/equipmentmanager/class/pdf_emfooter.class.php');
+dol_include_once('/equipmentmanager/class/pdf_emhead.class.php');
 
 /**
  * Class to generate PDF for Checklists
  */
 class pdf_checklist
 {
+    /** Setup constant with a free text above the footer (empty by default) */
+    const FREE_TEXT_CONST = 'EQUIPMENTMANAGER_CHECKLIST_FREE_TEXT';
+
+    /**
+     * @var float Lowest position for content, above the footer (measured per document)
+     */
+    protected $bottomLimit = 272;
+
+    /**
+     * @var string Checklist, equipment and order (continuation line without repeated head)
+     */
+    protected $continuationTitle = '';
+
+    /**
+     * @var EqmPdfHead|null Page head, shared with the service report and the letters
+     */
+    protected $head = null;
+
+    /**
+     * @var string Title of the current checklist (head of its continuation pages)
+     */
+    protected $headTitle = '';
+
+    /**
+     * @var array<string> Title block lines of the current checklist
+     */
+    protected $headLines = array();
+
+    /**
+     * @var Fichinter|null Service order of the current checklist
+     */
+    protected $headIntervention = null;
+
     /**
      * @var DoliDB Database handler
      */
@@ -179,8 +214,9 @@ class pdf_checklist
         $pdf->SetAuthor($outputlangs->convToOutputCharset($user->getFullName($outputlangs)));
 
         $pdf->SetMargins($this->marge_gauche, $this->marge_haute, $this->marge_droite);
-        // No auto page break - we handle it manually
+        // No auto page break - we handle it manually, above the footer
         $pdf->SetAutoPageBreak(0);
+        $this->bottomLimit = EqmPdfFooter::bottomLimit($outputlangs, self::FREE_TEXT_CONST, $intervention);
 
         // Add first page
         $pdf->AddPage();
@@ -196,10 +232,11 @@ class pdf_checklist
         // Draw checklist sections and items (with intervention for defect photos)
         $posy = $this->_drawChecklistContent($pdf, $checklist, $template, $outputlangs, $posy, $intervention);
 
-        // Draw completion info (ensure it fits on current page)
+        // Draw completion info
         $this->_drawResult($pdf, $checklist, $user, $outputlangs, $posy);
 
-        // NO footer - as requested
+        // Footer of the Dolibarr documents (company details, page number)
+        EqmPdfFooter::drawAll($pdf, $outputlangs, self::FREE_TEXT_CONST, $intervention);
 
         // Output PDF
         if ($preview) {
@@ -222,7 +259,8 @@ class pdf_checklist
     }
 
     /**
-     * Draw page header
+     * Draw page header: the head of all documents of the module (EqmPdfHead) with the
+     * checklist as title and the equipment in the title block, then the Objektadresse
      *
      * @param TCPDF $pdf PDF object
      * @param ChecklistResult $checklist Checklist
@@ -234,40 +272,23 @@ class pdf_checklist
      */
     protected function _pagehead(&$pdf, $checklist, $equipment, $template, $intervention, $outputlangs)
     {
-        global $conf, $mysoc, $db;
+        global $db;
 
         $default_font_size = pdf_getPDFFontSize($outputlangs);
-        $posy = $this->marge_haute;
-
-        // Logo (no company name — logo is sufficient)
-        $logo = $conf->mycompany->dir_output.'/logos/'.$mysoc->logo;
-        if ($mysoc->logo && file_exists($logo)) {
-            $height = pdf_getHeightForLogo($logo);
-            $pdf->Image($logo, $this->marge_gauche, $posy, 0, $height);
-            $posy += $height + 5;
-        } else {
-            // Fallback: show company name only when no logo
-            $pdf->SetFont('', 'B', $default_font_size + 2);
-            $pdf->SetXY($this->marge_gauche, $posy);
-            $pdf->Cell(0, 6, $outputlangs->convToOutputCharset($mysoc->name), 0, 1, 'L');
-            $posy += 8;
+        if ($this->head === null) {
+            $this->head = new EqmPdfHead($this->db);
         }
 
-        // Title bar
-        $pdf->SetFont('', 'B', $default_font_size + 4);
-        $pdf->SetXY($this->marge_gauche, $posy);
-        $pdf->SetFillColor(240, 240, 240);
+        // Kept for the continuation pages of this checklist
         $template_label = !empty($template->label) ? $template->label : 'Checkliste';
-        $title = $this->pdfStr($outputlangs->trans($template_label));
-        $pdf->Cell($this->page_largeur - $this->marge_gauche - $this->marge_droite, 10, $title, 1, 1, 'C', true);
-        $posy += 12;
+        $this->headTitle = html_entity_decode($outputlangs->trans($template_label), ENT_QUOTES, 'UTF-8');
+        $this->headLines = EqmPdfHead::standardLines($this->db, $intervention, $outputlangs, $checklist->date_completion, array(
+            'Anlage : '.$outputlangs->convToOutputCharset($equipment->equipment_number),
+        ));
+        $this->headIntervention = $intervention;
+        $this->continuationTitle = $this->pdfStr($this->headTitle).' · Anlage '.$outputlangs->convToOutputCharset($equipment->equipment_number).' · '.$outputlangs->convToOutputCharset($intervention->ref);
 
-        // Serviceauftrag (left) and Date (right)
-        $pdf->SetFont('', '', $default_font_size - 1);
-        $pdf->SetXY($this->marge_gauche, $posy);
-        $pdf->Cell(50, 5, 'Serviceauftrag: '.$intervention->ref, 0, 0, 'L');
-        $pdf->Cell(0, 5, $this->pdfStr($outputlangs->transnoentities('Date')).': '.dol_print_date($checklist->date_completion, 'day'), 0, 1, 'R');
-        $posy += 6;
+        $posy = $this->head->draw($pdf, $intervention, $this->headTitle, $this->headLines, 0, $outputlangs);
 
         // Objektadresse — the equipment's own fk_address (Objektadresse), falling
         // back to the intervention's thirdparty (Auftraggeber) if none is set.
@@ -299,9 +320,11 @@ class pdf_checklist
             if ($soc->zip || $soc->town) $objAddr .= ', ' . trim($soc->zip . ' ' . $soc->town);
         }
         if ($objAddr) {
+            $pdf->SetFont('', '', $default_font_size - 1);
+            $pdf->SetTextColor(0, 0, 0);
             $pdf->SetXY($this->marge_gauche, $posy);
-            $pdf->Cell(0, 5, 'Objektadresse: '.$outputlangs->convToOutputCharset($objAddr), 0, 1, 'L');
-            $posy += 6;
+            $pdf->MultiCell(0, 5, $outputlangs->transnoentities('ObjectAddress').': '.$this->pdfStr(str_replace("\n", ' ', $objAddr)), 0, 'L');
+            $posy = $pdf->GetY() + 1;
         }
 
         return $posy;
@@ -400,7 +423,8 @@ class pdf_checklist
     }
 
     /**
-     * Draw checklist content
+     * Draw checklist content: one table per section (check point | result | notes), rows
+     * as high as their longest text, defect photos below the row
      *
      * @param TCPDF $pdf PDF object
      * @param ChecklistResult $checklist Checklist
@@ -417,9 +441,12 @@ class pdf_checklist
         $default_font_size = pdf_getPDFFontSize($outputlangs);
         $width = $this->page_largeur - $this->marge_gauche - $this->marge_droite;
         // Column widths: Checkpoint narrower, Notes wider for customer remarks
-        $col1_width = $width * 0.45;  // Prüfpunkt
-        $col2_width = $width * 0.15;  // Ergebnis (OK/Mangel/N.V.)
-        $col3_width = $width * 0.40;  // Anmerkungen (wichtig für Kunden)
+        $cols = array(
+            'label' => $width * 0.45,  // Prüfpunkt
+            'result' => $width * 0.15, // Ergebnis (OK/Mangel/N.V.)
+            'note' => $width * 0.40,   // Anmerkungen (wichtig für Kunden)
+        );
+        $photoHeight = 30;
 
         // Get intervention ref for defect photo path
         $intervention_ref = '';
@@ -427,147 +454,180 @@ class pdf_checklist
             $intervention_ref = $intervention->ref;
         }
 
+        $pdf->SetDrawColor(200, 200, 200);
+
         foreach ($template->sections as $section) {
-            // Check page break (leave space for at least header + a few items)
-            if ($posy > $this->page_hauteur - 50) {
-                $pdf->AddPage();
-                $posy = $this->marge_haute + 10;
+            // Section bar, column heads and at least one row on the same page
+            if ($posy + 25 > $this->bottomLimit) {
+                $posy = $this->_continuationPage($pdf, $outputlangs);
             }
 
-            // Section header
-            $pdf->SetFont('', 'B', $default_font_size);
-            $pdf->SetFillColor(220, 220, 220);
-            $pdf->SetXY($this->marge_gauche, $posy);
-            $pdf->Cell($width, 7, $this->pdfStr($outputlangs->trans($section->label)), 1, 1, 'L', true);
-            $posy += 8;
+            $sectionLabel = $this->pdfStr($outputlangs->trans($section->label));
+            $posy = $this->_drawSectionHead($pdf, $outputlangs, $posy, $sectionLabel, $cols);
 
-            // Column headers
-            $pdf->SetFont('', 'B', $default_font_size - 2);
-            $pdf->SetFillColor(240, 240, 240);
-            $pdf->SetXY($this->marge_gauche, $posy);
-            $pdf->Cell($col1_width, 5, $this->pdfStr($outputlangs->transnoentities('CheckPoint')), 1, 0, 'L', true);
-            $pdf->Cell($col2_width, 5, $this->pdfStr($outputlangs->transnoentities('Result')), 1, 0, 'C', true);
-            $pdf->Cell($col3_width, 5, $this->pdfStr($outputlangs->transnoentities('Notes')), 1, 1, 'L', true);
-            $posy += 6;
-
-            // Items
-            $pdf->SetFont('', '', $default_font_size - 2);
             foreach ($section->items as $item) {
                 $item_result = isset($checklist->item_results[$item->id]) ? $checklist->item_results[$item->id] : array();
                 $answer = isset($item_result['answer']) ? $item_result['answer'] : '';
                 $answer_text = isset($item_result['answer_text']) ? $item_result['answer_text'] : '';
                 $note = isset($item_result['note']) ? $item_result['note'] : '';
                 $photo = isset($item_result['photo']) ? $item_result['photo'] : '';
-                $note_converted = $outputlangs->convToOutputCharset($note);
 
-                // Calculate row height based on note text (allow multi-line)
-                $min_row_height = 6;
-                $row_height = $min_row_height;
-                if (!empty($note_converted)) {
-                    // Calculate how many lines the note needs
-                    $note_lines = $pdf->getNumLines($note_converted, $col3_width - 2);
-                    $calculated_height = $note_lines * 4; // ~4 units per line
-                    if ($calculated_height > $row_height) {
-                        $row_height = $calculated_height;
-                    }
-                }
-
-                // Check page break (with calculated row height + potential photo)
-                $needed_space = $row_height;
-                if (!empty($photo) && $answer == 'mangel') {
-                    $needed_space += 35; // Extra space for photo
-                }
-                if ($posy + $needed_space > $this->page_hauteur - 25) {
-                    $pdf->AddPage();
-                    $posy = $this->marge_haute + 10;
-                }
-
-                // Item label
-                $pdf->SetXY($this->marge_gauche, $posy);
-                $pdf->Cell($col1_width, $row_height, $this->pdfStr($outputlangs->trans($item->label)), 1, 0, 'L');
-
-                // Result with color
+                // Result text and colour
+                $color = array(0, 0, 0);
                 if ($item->answer_type == 'info') {
-                    $display_answer = $outputlangs->convToOutputCharset($answer_text);
-                    $pdf->SetTextColor(0, 0, 0);
+                    $display_answer = $this->pdfStr($answer_text);
                 } elseif ($item->answer_type == 'number') {
                     if ($answer !== '' && $answer !== null) {
                         $display_answer = $outputlangs->convToOutputCharset($answer).' N';
                         $tmax = isset($item->threshold_max) ? $item->threshold_max : null;
                         if ($tmax !== null) {
-                            if ((float)$answer <= (float)$tmax) {
-                                $pdf->SetTextColor(0, 128, 0); // Green
-                            } else {
-                                $pdf->SetTextColor(200, 0, 0); // Red
-                            }
-                        } else {
-                            $pdf->SetTextColor(0, 0, 0);
+                            $color = ((float) $answer <= (float) $tmax) ? array(0, 128, 0) : array(200, 0, 0);
                         }
                     } else {
                         $display_answer = '-';
-                        $pdf->SetTextColor(0, 0, 0);
                     }
+                } elseif ($answer == 'ok' || $answer == 'ja') {
+                    $display_answer = $this->pdfStr($outputlangs->trans('Answer'.ucfirst($answer)));
+                    $color = array(0, 128, 0); // Green
+                } elseif ($answer == 'mangel' || $answer == 'nein') {
+                    $display_answer = $this->pdfStr($outputlangs->trans('Answer'.ucfirst($answer)));
+                    $color = array(200, 0, 0); // Red
+                } elseif ($answer == 'nv') {
+                    $display_answer = $this->pdfStr($outputlangs->trans('AnswerNv'));
+                    $color = array(128, 128, 128); // Gray
                 } else {
-                    if ($answer == 'ok' || $answer == 'ja') {
-                        $display_answer = $this->pdfStr($outputlangs->trans('Answer'.ucfirst($answer)));
-                        $pdf->SetTextColor(0, 128, 0); // Green
-                    } elseif ($answer == 'mangel' || $answer == 'nein') {
-                        $display_answer = $this->pdfStr($outputlangs->trans('Answer'.ucfirst($answer)));
-                        $pdf->SetTextColor(200, 0, 0); // Red
-                    } elseif ($answer == 'nv') {
-                        $display_answer = $this->pdfStr($outputlangs->trans('AnswerNv'));
-                        $pdf->SetTextColor(128, 128, 128); // Gray
-                    } else {
-                        $display_answer = '-';
-                        $pdf->SetTextColor(0, 0, 0);
+                    $display_answer = '-';
+                }
+
+                $cells = array(
+                    'label' => $this->pdfStr($outputlangs->trans($item->label)),
+                    'result' => $display_answer,
+                    'note' => $this->pdfStr($note),
+                );
+
+                // Row as high as its longest text (long check points and notes wrap)
+                $pdf->SetFont('', '', $default_font_size - 2);
+                $row_height = 6;
+                foreach ($cells as $key => $text) {
+                    if ($text !== '') {
+                        $row_height = max($row_height, $pdf->getStringHeight($cols[$key], $text) + 1.5);
                     }
                 }
 
-                $pdf->Cell($col2_width, $row_height, $display_answer, 1, 0, 'C');
-                $pdf->SetTextColor(0, 0, 0);
-
-                // Note with MultiCell for wrapping (save position first)
-                $note_x = $pdf->GetX();
-                $note_y = $pdf->GetY();
-                $pdf->MultiCell($col3_width, $row_height, $note_converted, 1, 'L', false, 1, $note_x, $note_y, true, 0, false, true, $row_height, 'T');
-                $posy += $row_height + 1;
-
-                // Add defect photo if exists (only for 'mangel' answers)
+                $photo_path = '';
                 if (!empty($photo) && $answer == 'mangel' && !empty($intervention_ref)) {
-                    $photo_path = $conf->ficheinter->dir_output . '/' . dol_sanitizeFileName($intervention_ref) . '/defect_photos/' . $photo;
-
-                    if (file_exists($photo_path)) {
-                        // Check page break for photo
-                        if ($posy + 35 > $this->page_hauteur - 25) {
-                            $pdf->AddPage();
-                            $posy = $this->marge_haute + 10;
-                        }
-
-                        // Draw photo with label
-                        $pdf->SetFont('', 'I', $default_font_size - 2);
-                        $pdf->SetXY($this->marge_gauche + 5, $posy);
-                        $pdf->Cell(30, 4, $this->pdfStr($outputlangs->transnoentities('DefectPhoto')).':', 0, 0, 'L');
-
-                        // Draw photo (max 30mm height, maintain aspect ratio)
-                        $photo_x = $this->marge_gauche + 35;
-                        $photo_max_height = 30;
-                        $photo_max_width = 50;
-
-                        $pdf->Image($photo_path, $photo_x, $posy, $photo_max_width, $photo_max_height, '', '', '', false, 150, '', false, false, 1, 'LT', false, false);
-                        $posy += $photo_max_height + 3;
+                    $photo_path = $conf->ficheinter->dir_output.'/'.dol_sanitizeFileName($intervention_ref).'/defect_photos/'.$photo;
+                    if (!file_exists($photo_path)) {
+                        $photo_path = '';
                     }
+                }
+
+                // Row (and its photo) on one page; section and column heads are repeated
+                $needed_space = $row_height + ($photo_path ? $photoHeight + 4 : 0);
+                if ($posy + $needed_space > $this->bottomLimit) {
+                    $posy = $this->_continuationPage($pdf, $outputlangs);
+                    $posy = $this->_drawSectionHead($pdf, $outputlangs, $posy, $sectionLabel.' ('.$this->pdfStr($outputlangs->transnoentities('ChecklistContinued')).')', $cols);
+                    $pdf->SetFont('', '', $default_font_size - 2);
+                }
+
+                $x = $this->marge_gauche;
+                foreach ($cells as $key => $text) {
+                    $pdf->SetTextColor(...($key === 'result' ? $color : array(0, 0, 0)));
+                    $align = ($key === 'result') ? 'C' : 'L';
+                    $pdf->MultiCell($cols[$key], $row_height, $text, 1, $align, false, 0, $x, $posy, true, 0, false, true, $row_height, 'M');
+                    $x += $cols[$key];
+                }
+                $pdf->SetTextColor(0, 0, 0);
+                $posy += $row_height;
+
+                // Defect photo below the row (only for 'mangel' answers)
+                if ($photo_path) {
+                    $posy += 2;
+                    $pdf->SetFont('', 'I', $default_font_size - 2);
+                    $pdf->SetXY($this->marge_gauche + 5, $posy);
+                    $pdf->Cell(30, 4, $this->pdfStr($outputlangs->transnoentities('DefectPhoto')).':', 0, 0, 'L');
+
+                    // Photo max 50 x 30 mm, aspect ratio kept
+                    $pdf->Image($photo_path, $this->marge_gauche + 35, $posy, 50, $photoHeight, '', '', '', false, 150, '', false, false, 1, 'LT', false, false);
+                    $posy += $photoHeight + 2;
+                    $pdf->SetFont('', '', $default_font_size - 2);
                 }
             }
 
-            $posy += 3;
+            $posy += 4;
         }
 
         return $posy;
     }
 
     /**
+     * Section bar and column heads of a section table
+     *
+     * @param TCPDF     $pdf         PDF object
+     * @param Translate $outputlangs Language object
+     * @param float     $posy        Y position
+     * @param string    $label       Section label (output charset)
+     * @param array     $cols        Column widths (label, result, note)
+     * @return float Y below the heads
+     */
+    protected function _drawSectionHead(&$pdf, $outputlangs, $posy, $label, $cols)
+    {
+        $default_font_size = pdf_getPDFFontSize($outputlangs);
+        $width = $cols['label'] + $cols['result'] + $cols['note'];
+
+        $pdf->SetFont('', 'B', $default_font_size);
+        $pdf->SetFillColor(220, 220, 220);
+        $pdf->SetDrawColor(200, 200, 200);
+        $pdf->SetXY($this->marge_gauche, $posy);
+        $pdf->Cell($width, 7, $label, 1, 1, 'L', true);
+        $posy += 8;
+
+        $pdf->SetFont('', 'B', $default_font_size - 2);
+        $pdf->SetFillColor(240, 240, 240);
+        $pdf->SetDrawColor(200, 200, 200);
+        $pdf->SetXY($this->marge_gauche, $posy);
+        $pdf->Cell($cols['label'], 5, $this->pdfStr($outputlangs->transnoentities('CheckPoint')), 1, 0, 'L', true);
+        $pdf->Cell($cols['result'], 5, $this->pdfStr($outputlangs->transnoentities('Result')), 1, 0, 'C', true);
+        $pdf->Cell($cols['note'], 5, $this->pdfStr($outputlangs->transnoentities('Notes')), 1, 1, 'L', true);
+
+        return $posy + 5;
+    }
+
+    /**
+     * New page for a checklist that does not fit on one page: head of the following pages
+     * (logo, title block with the equipment), unless MAIN_PDF_DONOTREPEAT_HEAD is set - then
+     * only a line saying which checklist continues here
+     *
+     * @param TCPDF     $pdf         PDF object
+     * @param Translate $outputlangs Language object
+     * @return float Y position for the content
+     */
+    protected function _continuationPage(&$pdf, $outputlangs)
+    {
+        $pdf->AddPage();
+        if (!getDolGlobalString('MAIN_PDF_DONOTREPEAT_HEAD') && $this->head !== null) {
+            $posy = $this->head->draw($pdf, $this->headIntervention, $this->headTitle, $this->headLines, 0, $outputlangs);
+            $pdf->SetTextColor(0, 0, 0);
+            return $posy;
+        }
+
+        $default_font_size = pdf_getPDFFontSize($outputlangs);
+        $width = $this->page_largeur - $this->marge_gauche - $this->marge_droite;
+        $posy = $this->marge_haute;
+        $pdf->SetFont('', 'B', $default_font_size - 1);
+        $pdf->SetTextColor(90, 90, 90);
+        $pdf->SetXY($this->marge_gauche, $posy);
+        $pdf->Cell($width, 5, $this->continuationTitle.' ('.$this->pdfStr($outputlangs->transnoentities('ChecklistContinued')).')', 0, 1, 'L');
+        $pdf->SetTextColor(0, 0, 0);
+        $pdf->SetDrawColor(200, 200, 200);
+        $pdf->Line($this->marge_gauche, $posy + 6, $this->marge_gauche + $width, $posy + 6);
+
+        return $posy + 9;
+    }
+
+    /**
      * Draw completion info (no signature needed - service report is signed)
-     * This stays on the same page, no new page
+     * On a continuation page only if the line no longer fits above the footer
      *
      * @param TCPDF $pdf PDF object
      * @param ChecklistResult $checklist Checklist
@@ -585,6 +645,9 @@ class pdf_checklist
 
         // Small gap
         $posy += 5;
+        if ($posy + 5 > $this->bottomLimit) {
+            $posy = $this->_continuationPage($pdf, $outputlangs);
+        }
 
         // Load technician info
         $technician = new User($db);
@@ -599,7 +662,6 @@ class pdf_checklist
         $completion_text .= ' - '.dol_print_date($checklist->date_completion, 'dayhour');
 
         $pdf->Cell($width, 5, $completion_text, 0, 1, 'L');
-        // Nothing more after this - no footer, no page number
     }
 
     /**
@@ -711,6 +773,7 @@ class pdf_checklist
 
         $pdf->SetMargins($this->marge_gauche, $this->marge_haute, $this->marge_droite);
         $pdf->SetAutoPageBreak(0);
+        $this->bottomLimit = EqmPdfFooter::bottomLimit($outputlangs, self::FREE_TEXT_CONST, $intervention);
 
         dol_syslog("write_combined_file: Generating PDF for ".count($checklists_data)." checklists", LOG_DEBUG);
 
@@ -740,6 +803,9 @@ class pdf_checklist
             // Draw completion info
             $this->_drawResult($pdf, $data['checklist'], $user, $outputlangs, $posy);
         }
+
+        // Footer of the Dolibarr documents (company details, page number)
+        EqmPdfFooter::drawAll($pdf, $outputlangs, self::FREE_TEXT_CONST, $intervention);
 
         // Output PDF
         if ($preview) {
