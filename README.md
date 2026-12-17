@@ -1,6 +1,6 @@
 # Dolibarr Equipment Manager
 
-**Version 6.3.0** | Professionelle Anlagenverwaltung mit PWA, Checklisten & Wartungsplanung
+**Version 6.3.1** | Professionelle Anlagenverwaltung mit PWA, Checklisten & Wartungsplanung
 
 [![Dolibarr](https://img.shields.io/badge/Dolibarr-16.0%2B-blue.svg)](https://www.dolibarr.org)
 [![License](https://img.shields.io/badge/license-GPL--3.0-green.svg)](LICENSE)
@@ -11,6 +11,12 @@
 -----
 
 ## Features
+
+### NEU in v6.3.1: Einheitliche Dokumente & Techniker in der Auftragsliste
+
+- **Alle PDFs mit demselben Kopf und derselben Fußzeile** – Servicebericht, Checklisten, Abnahmeprotokoll und Fertigstellungsmitteilung haben jetzt den Briefkopf der Dolibarr-Dokumente (Logo, Titelblock mit Serviceauftrag, Auftragsnummer, Ihr Zeichen, Datum und Kundennummer, auf Seite 1 Absender und Auftraggeber mit Objektadresse) und die Dolibarr-Fußzeile mit den Firmendaten wie auf Rechnungen (Geschäftsführer, Rechtsform, Registergericht, Handelsregister, USt-IdNr.) und Seitenzahl. Kopf auf jeder Folgeseite
+- **Checklisten übersichtlicher** – lange Notizen brechen in der Zeile um statt abgeschnitten zu werden, Abschnitte laufen auf der nächsten Seite mit „(Fortsetzung)“ weiter
+- **Auftragsliste: richtiger Techniker** – die Spalte „Techniker“ zeigt den zugewiesenen Techniker („Beteiligter am Serviceauftrag“) statt des Erstellers und lässt sich sortieren; die Beschreibung ist standardmäßig eingeblendet. Auch die Historie in der PWA zeigt jetzt den Techniker
 
 ### NEU in v6.3.0: Outlook-Kalender, Fertigstellungsmitteilung & Anhänge wählbar
 
@@ -392,6 +398,23 @@ chmod -R 755 equipmentmanager
 -----
 
 ## Changelog
+
+### v6.3.1 (2026-12-17)
+
+> **Update-Hinweis:** Modulordner ersetzen – kein Aus- und Einschalten nötig – und auf den Geräten die PWA einmal online öffnen (Cache v83). Die Fußzeile nimmt die Firmendaten aus *Einstellungen → Firma/Organisation*; die Geschäftsführer werden ohne Beschriftung gedruckt, wer „Geschäftsführer:“ davor möchte, schreibt es mit ins Feld. Bereits erzeugte PDFs bleiben unverändert, neu erzeugte haben das neue Layout.
+
+**PDFs**
+- Neue gemeinsame Klassen `EqmPdfHead` (Kopf) und `EqmPdfFooter` (Fußzeile über `pdf_pagefoot` mit der eigenen Firma) für Servicebericht, Checklisten, Abnahmeprotokoll und Fertigstellungsmitteilung. Der Platz über der Fußzeile wird aus ihrer tatsächlichen Höhe berechnet; die Titelfarbe folgt der PDF-Farbe des Moduls
+- Servicebericht: Kopf auch auf Folgeseiten (auch nach automatischem Seitenumbruch), Fußzeile auf jeder Seite statt nur der letzten. Ohne geplanten Termin steht das Freigabe- bzw. Erstelldatum im Feld „Datum“ (war leer). Logo in Standardgröße wie auf Rechnungen (größer mit `MAIN_PDF_USE_LARGE_LOGO`); Telefon und E-Mail des Kunden stehen nicht mehr im Empfängerfeld. Die interne Mängelliste bleibt ohne Fußzeile
+- Checklisten: Kopf wie die anderen Dokumente (Titel = Vorlage, Zusatzzeile „Anlage“, Datum = Abschluss der Prüfung) statt grauer Titelleiste, Fußzeile mit Seitenzahl (optional Freitext über `EQUIPMENTMANAGER_CHECKLIST_FREE_TEXT`). Durchgehende Tabelle, Zeilen wachsen mit langen Notizen, Umbruch in allen Spalten; Abschnitte und Spaltenköpfe werden auf der Folgeseite mit „(Fortsetzung)“ wiederholt
+
+**Serviceauftragsliste (Backend)**
+- Spalte „Techniker“ zeigt den „Beteiligten am Serviceauftrag“ (wie PWA und Outlook-Kalender) statt des Erstellers, mehrere alphabetisch; Aufträge ohne Techniker zeigen „—“
+- Sortierbar nach Techniker (Aufträge ohne Techniker stehen am Ende, bei Gleichstand der neueste Termin zuerst); Sortierung nimmt nur noch die sortierbaren Spalten an
+- Spalte „Beschreibung“ standardmäßig eingeblendet (gilt, solange die Spaltenauswahl nicht gespeichert wurde)
+
+**PWA**
+- Historie einer Objektadresse: Techniker statt Ersteller des Auftrags, Schreibweise „Vorname Nachname“
 
 ### v6.3.0 (2026-12-16)
 
@@ -1007,6 +1030,6 @@ GPL v3 oder höher
 
 -----
 
-**Current Version:** 6.3.0
+**Current Version:** 6.3.1
 **Released:** Dezember 2026
 **Compatibility:** Dolibarr 16.0+ (getestet mit 22.x bis 24.0)
