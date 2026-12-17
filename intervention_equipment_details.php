@@ -84,6 +84,13 @@ if (!$permissiontoread) {
 
 // Save entry (new or edit) - equipment_id >= 0 (0 = general entries)
 if ($action == 'save_entry' && $permissiontoadd && $equipment_id >= 0) {
+    // v6.3.2: no entry without a description of the work done (defects stay optional)
+    if (trim((string) GETPOST('work_done', 'restricthtml')) === '') {
+        setEventMessages($langs->trans('WorkDoneRequired'), null, 'errors');
+        header("Location: ".$_SERVER["PHP_SELF"]."?id=".$object->id."&equipment_id=".$equipment_id."&action=".($entry_id > 0 ? "edit_entry&entry_id=".$entry_id : "new_entry")."&token=".newToken());
+        exit;
+    }
+
     $detail = new InterventionDetail($db);
 
     // Check if editing existing entry
@@ -949,8 +956,8 @@ document.getElementById("work_end_time") && document.getElementById("work_end_ti
 </script>';
 
         // Work done
-        print '<tr><td class="tdtop">'.$langs->trans('WorkDone').'</td><td>';
-        print '<textarea name="work_done" rows="4" class="flat centpercent">';
+        print '<tr><td class="tdtop fieldrequired">'.$langs->trans('WorkDone').'</td><td>';
+        print '<textarea name="work_done" rows="4" class="flat centpercent" required>';
         print $editEntry ? dol_escape_htmltag($editEntry->work_done) : '';
         print '</textarea>';
         print '</td></tr>';

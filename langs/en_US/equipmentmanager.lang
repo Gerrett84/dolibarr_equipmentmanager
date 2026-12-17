@@ -160,6 +160,8 @@ WorkDate=Work Date
 WorkDuration=Work Duration
 Notes=Notes
 ChecklistContinued=Continued
+PdfBlackTemplateDescription=Like the Dolibarr template "%s", but with black instead of dark blue text in the head and the totals, the object address in bold and without "From"/"To" and the recipient frame (matching service report, checklist and acceptance protocol)
+PdfBlueTemplateDescription=Like the Dolibarr template "%s" in its own dark blue text, but with the object address in bold and without "From"/"To" and the recipient frame (like service report, checklist and acceptance protocol)
 MaterialAndParts=Material & Parts
 AddMaterial=Add Material
 NoMaterialAdded=No material added
@@ -357,6 +359,12 @@ ObjectAddressLockedHint = fixed for this order - can only be changed without lin
 SetAsObjectAddress = Set as object address
 SetAsObjectAddressHint = The object address applies to the whole order and cannot be changed in the PWA. Equipment can also be selected later (e.g. on site).
 ChooseObjectAddressFirst = Please choose and set the object address first - equipment of that address can be added afterwards.
+
+# v6.3.2: Objektadresse directly on quotes, orders and invoices; work done required
+ObjectAddressSetOnDocument = Object address set
+SetAsObjectAddressDocHint = It is then printed on the quote, order and invoice, even without equipment. It can also be changed directly on the card in the "Object address" field.
+ObjectAddressFieldHelp = Printed on the PDF below the customer and taken over when converting (quote → order → invoice). When empty, it is filled from the linked equipment or the document it was made from.
+WorkDoneRequired = Please fill in "Work done" - the entry cannot be saved without it.
 
 # PWA user guide
 PwaManual=User guide in the PWA (PDF)

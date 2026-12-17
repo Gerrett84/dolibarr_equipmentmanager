@@ -590,6 +590,11 @@ $pwaLogoOpaque = ($pwaLogo && $pwaLogo['opaque']);
             min-height: 100px;
             resize: vertical;
         }
+        .form-input.field-missing, .form-textarea.field-missing,
+        .form-input.field-missing:focus, .form-textarea.field-missing:focus {
+            border-color: #d32f2f;
+            box-shadow: 0 0 0 1px #d32f2f;
+        }
 
         .form-input:focus, .form-textarea:focus {
             outline: none;
@@ -2596,8 +2601,8 @@ $pwaLogoOpaque = ($pwaLogo && $pwaLogo['opaque']);
                         </div>
 
                         <div class="form-group">
-                            <label class="form-label">Durchgeführte Arbeiten</label>
-                            <textarea class="form-textarea" id="entryWorkDone" rows="4"></textarea>
+                            <label class="form-label">Durchgeführte Arbeiten <span style="color:#d32f2f;">*</span></label>
+                            <textarea class="form-textarea" id="entryWorkDone" rows="4" oninput="this.classList.remove('field-missing')"></textarea>
                         </div>
 
                         <div class="form-group">
@@ -2973,10 +2978,10 @@ $pwaLogoOpaque = ($pwaLogo && $pwaLogo['opaque']);
             trustedDevice: <?php echo $trustedDeviceInfo ? json_encode($trustedDeviceInfo) : 'null'; ?>
         };
     </script>
-    <script src="install.js?v=6.3.1"></script>
+    <script src="install.js?v=6.3.2"></script>
     <script src="db.js?v=6.1.8b"></script>
-    <script src="app.js?v=6.3.1"></script>
-    <script src="update.js?v=6.3.1"></script>
+    <script src="app.js?v=6.3.2"></script>
+    <script src="update.js?v=6.3.2"></script>
     <script>
         // Update hint: a few seconds after each start, if the server has a newer version
         (function () {

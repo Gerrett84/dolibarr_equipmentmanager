@@ -70,13 +70,11 @@ class DocumentEquipmentLink
         // generated PDF's Objektadresse.
         dol_include_once('/equipmentmanager/class/equipment.class.php');
         $lockedAddress = Equipment::getObjectAddressForDocument($this->db, $this->document_type, $this->fk_document);
-        if ($lockedAddress !== null) {
-            $candidate = new Equipment($this->db);
-            $candidate->fetch($this->fk_equipment);
-            if ((int)$candidate->fk_address !== (int)$lockedAddress->id) {
-                $this->error = $langs->trans('EquipmentAddressMismatch');
-                return -2;
-            }
+        $candidate = new Equipment($this->db);
+        $candidate->fetch($this->fk_equipment);
+        if ($lockedAddress !== null && (int)$candidate->fk_address !== (int)$lockedAddress->id) {
+            $this->error = $langs->trans('EquipmentAddressMismatch');
+            return -2;
         }
 
         $this->entity = $conf->entity;
@@ -96,6 +94,11 @@ class DocumentEquipmentLink
         $resql = $this->db->query($sql);
         if ($resql) {
             $this->id = $this->db->last_insert_id($this->table_name);
+            // First equipment with an Objektadresse: show that address in the
+            // "Objektadresse" field of the quote / order as well
+            if ($lockedAddress === null && (int)$candidate->fk_address > 0) {
+                Equipment::setDocumentAddressId($this->db, $this->document_type, $this->fk_document, (int)$candidate->fk_address);
+            }
             return $this->id;
         } else {
             $this->error = $this->db->lasterror();

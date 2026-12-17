@@ -68,6 +68,34 @@ if ($action == 'import_from_propal' && $permissiontoadd) {
     exit;
 }
 
+// Set / change the Objektadresse - the same field as on the card (v6.3.2), so it is
+// printed on the document even without equipment. Changing it here is only possible
+// while no equipment of another address is linked.
+if ($action == 'set_address' && $permissiontoadd) {
+    $newAddress = GETPOSTINT('fk_address');
+    $sqlChk = "SELECT s.rowid FROM ".MAIN_DB_PREFIX."societe s";
+    $sqlChk .= " INNER JOIN ".MAIN_DB_PREFIX."societe_extrafields se ON se.fk_object = s.rowid AND se.equipmentmanager_object_address = 1";
+    $sqlChk .= " WHERE s.rowid = ".(int)$newAddress;
+    $resChk = $db->query($sqlChk);
+    if ($newAddress <= 0 || !$resChk || !$db->num_rows($resChk)) {
+        setEventMessages($langs->trans('ErrorFieldRequired', $langs->transnoentities('ObjectAddress')), null, 'errors');
+    } else {
+        $sqlMis = "SELECT COUNT(*) AS nb FROM ".MAIN_DB_PREFIX."equipmentmanager_commande_equipment l";
+        $sqlMis .= " INNER JOIN ".MAIN_DB_PREFIX."equipmentmanager_equipment e ON e.rowid = l.fk_equipment";
+        $sqlMis .= " WHERE l.fk_commande = ".(int)$object->id." AND COALESCE(e.fk_address, 0) <> ".(int)$newAddress;
+        $mis = $db->fetch_object($db->query($sqlMis));
+        if ($mis && (int)$mis->nb > 0) {
+            setEventMessages($langs->trans('ObjectAddressChangeBlocked'), null, 'errors');
+        } elseif (Equipment::setDocumentAddressId($db, 'commande', $object->id, $newAddress)) {
+            setEventMessages($langs->trans('ObjectAddressSetOnDocument'), null, 'mesgs');
+        } else {
+            setEventMessages($db->lasterror(), null, 'errors');
+        }
+    }
+    header("Location: ".$_SERVER["PHP_SELF"]."?id=".$object->id);
+    exit;
+}
+
 // Link equipment
 if ($action == 'link' && $permissiontoadd && $equipment_id > 0 && in_array($link_type, array('maintenance', 'service', 'montage'))) {
     $link = new DocumentEquipmentLink($db, 'commande');
@@ -405,10 +433,40 @@ if ($object->id > 0) {
         // Filter bar (GET, reloads the page with the chosen filters) - locked to a
         // single, fixed Objektadresse once equipment from one has been linked.
         if ($lockedAddressId > 0) {
+            $lockedLabel = $address_options[$lockedAddressId] ?? '';
+            if ($lockedLabel === '') {
+                $resLbl = $db->query("SELECT nom, town FROM ".MAIN_DB_PREFIX."societe WHERE rowid = ".(int)$lockedAddressId);
+                if ($resLbl && ($lbl = $db->fetch_object($resLbl))) {
+                    $lockedLabel = $lbl->nom.($lbl->town ? ' - '.$lbl->town : '');
+                }
+            }
             print '<div style="margin-bottom: 8px;">';
             print '<span class="fa fa-lock paddingright"></span>';
-            print $langs->trans('ObjectAddress').': <strong>'.dol_escape_htmltag($address_options[$lockedAddressId] ?? '').'</strong>';
-            print ' <span class="opacitymedium">('.$langs->trans('EquipmentAddressLockedHint').')</span>';
+            print $langs->trans('ObjectAddress').': <strong>'.dol_escape_htmltag($lockedLabel).'</strong>';
+            if (empty($linked_ids)) {
+                // No equipment linked: the address may still be changed here
+                $allAddr = array();
+                $resAll = $db->query("SELECT s.rowid, s.nom, s.town FROM ".MAIN_DB_PREFIX."societe s"
+                    ." INNER JOIN ".MAIN_DB_PREFIX."societe_extrafields se ON se.fk_object = s.rowid AND se.equipmentmanager_object_address = 1"
+                    ." WHERE s.entity IN (".getEntity('societe').") ORDER BY s.town, s.nom");
+                while ($resAll && ($oa = $db->fetch_object($resAll))) {
+                    $allAddr[$oa->rowid] = $oa->nom.($oa->town ? ' - '.$oa->town : '');
+                }
+                print ' &nbsp; <form method="POST" action="'.$_SERVER["PHP_SELF"].'" style="display:inline;">';
+                print '<input type="hidden" name="token" value="'.newToken().'">';
+                print '<input type="hidden" name="id" value="'.$object->id.'">';
+                print '<input type="hidden" name="action" value="set_address">';
+                print '<select name="fk_address" id="change_address_select" class="flat minwidth300">';
+                foreach ($allAddr as $aid => $alabel) {
+                    print '<option value="'.$aid.'"'.($aid == $lockedAddressId ? ' selected' : '').'>'.dol_escape_htmltag($alabel).'</option>';
+                }
+                print '</select>';
+                print ajax_combobox('change_address_select');
+                print ' <input type="submit" class="button smallpaddingimp" value="'.$langs->trans('Modify').'">';
+                print '</form>';
+            } else {
+                print ' <span class="opacitymedium">('.$langs->trans('EquipmentAddressLockedHint').')</span>';
+            }
             print '</div>';
         } else {
             print '<form method="GET" action="'.$_SERVER["PHP_SELF"].'" style="margin-bottom: 8px;">';
@@ -425,6 +483,17 @@ if ($object->id > 0) {
             print '<label><input type="checkbox" name="show_all" value="1"'.($show_all ? ' checked' : '').' onchange="this.form.submit();"> '.$langs->trans('ShowAllObjectAddresses').'</label>';
             print '</div>';
             print '</form>';
+            if ($filter_address > 0) {
+                // Objektadresse without equipment (e.g. new installation)
+                print '<form method="POST" action="'.$_SERVER["PHP_SELF"].'" style="margin-bottom: 8px;">';
+                print '<input type="hidden" name="token" value="'.newToken().'">';
+                print '<input type="hidden" name="id" value="'.$object->id.'">';
+                print '<input type="hidden" name="action" value="set_address">';
+                print '<input type="hidden" name="fk_address" value="'.(int)$filter_address.'">';
+                print '<input type="submit" class="button" value="'.dol_escape_htmltag($langs->trans('SetAsObjectAddress')).'">';
+                print ' <span class="opacitymedium">'.$langs->trans('SetAsObjectAddressDocHint').'</span>';
+                print '</form>';
+            }
         }
     }
 

@@ -21,7 +21,7 @@ class modEquipmentManager extends DolibarrModules
         $this->description = "Equipment and Service Report Management";
         $this->descriptionlong = "Manage equipment (automatic doors, fire doors, hold-open systems) with service reports, checklists, and PDF export";
 
-        $this->version = '6.3.1';
+        $this->version = '6.3.2';
         $this->const_name = 'MAIN_MODULE_'.strtoupper($this->name);
         
         $this->editor_name = 'Gerrett84';
@@ -615,6 +615,10 @@ class modEquipmentManager extends DolibarrModules
         if (!$result) {
             dol_syslog("Error registering PDF template: ".$db->lasterror(), LOG_ERR);
         }
+
+        // "Objektadresse" field on quotes, orders and invoices
+        dol_include_once('/equipmentmanager/class/equipment.class.php');
+        Equipment::ensureDocumentAddressFields($db);
 
         $this->_init(array(), $options);
 

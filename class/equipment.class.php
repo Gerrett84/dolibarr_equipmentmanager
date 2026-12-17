@@ -665,6 +665,18 @@ class Equipment extends CommonObject
         $sql .= " WHERE l.fk_intervention = ".$interventionId." AND e.fk_address > 0";
         $sql .= " ORDER BY l.date_creation ASC, l.rowid ASC LIMIT 1";
         $fk = self::fetchFirstFkAddress($db, $sql);
+        if ($fk <= 0) {
+            // No equipment yet: the Objektadresse of the order or quote it was made from
+            foreach (array('commande', 'propal') as $linkedElement) {
+                foreach (self::getLinkedDocumentIds($db, 'fichinter', $interventionId, $linkedElement) as $linkedId) {
+                    $addr = self::getObjectAddressForDocument($db, $linkedElement, $linkedId);
+                    if ($addr !== null) {
+                        $fk = (int) $addr->id;
+                        break 2;
+                    }
+                }
+            }
+        }
         if ($fk > 0) {
             self::setInterventionAddressId($db, $interventionId, $fk, null);
         }
@@ -701,8 +713,12 @@ class Equipment extends CommonObject
 
     /**
      * Resolve the Objektadresse (a Societe flagged equipmentmanager_object_address)
-     * for a document, via its linked equipment's fk_address. Picks the first linked
-     * equipment (by the link table's own creation order) that has fk_address set.
+     * for a document:
+     * - service order: its own Objektadresse (see getInterventionAddressId())
+     * - quote, order, invoice: the "Objektadresse" field on the document (v6.3.2), else
+     *   the first linked equipment (by the link table's own creation order) that has
+     *   fk_address set; an order without either falls back to its linked quote, an
+     *   invoice to its linked service order, order or quote.
      * Single source of truth for this lookup, replacing the module's former "OBJ"
      * external-contact-role mechanism (Dolibarr's native linked-contacts tab),
      * which required updating an object's address in two places whenever it changed.
@@ -727,42 +743,30 @@ class Equipment extends CommonObject
 
         if ($element === 'fichinter') {
             $fkAddress = self::getInterventionAddressId($db, $objectId);
-        } elseif ($element === 'propal') {
-            $sql = "SELECT e.fk_address FROM ".MAIN_DB_PREFIX."equipmentmanager_propal_equipment l";
-            $sql .= " INNER JOIN ".MAIN_DB_PREFIX."equipmentmanager_equipment e ON e.rowid = l.fk_equipment";
-            $sql .= " WHERE l.fk_propal = ".$objectId;
-            $sql .= " AND e.fk_address IS NOT NULL AND e.fk_address > 0";
-            $sql .= " ORDER BY l.date_creation ASC LIMIT 1";
-            $fkAddress = self::fetchFirstFkAddress($db, $sql);
-        } elseif ($element === 'commande') {
-            $sql = "SELECT e.fk_address FROM ".MAIN_DB_PREFIX."equipmentmanager_commande_equipment l";
-            $sql .= " INNER JOIN ".MAIN_DB_PREFIX."equipmentmanager_equipment e ON e.rowid = l.fk_equipment";
-            $sql .= " WHERE l.fk_commande = ".$objectId;
-            $sql .= " AND e.fk_address IS NOT NULL AND e.fk_address > 0";
-            $sql .= " ORDER BY l.date_creation ASC LIMIT 1";
-            $fkAddress = self::fetchFirstFkAddress($db, $sql);
-        } elseif ($element === 'facture') {
-            // No direct equipment link on Facture - resolve via a linked fichinter,
-            // commande or propal (same bidirectional element_element lookup pattern
-            // as beforePDFCreation() in class/actions_equipmentmanager.class.php).
-            foreach (array('fichinter', 'commande', 'propal') as $linkedElement) {
-                $sqlLink  = "SELECT fk_source AS lid FROM ".MAIN_DB_PREFIX."element_element";
-                $sqlLink .= " WHERE sourcetype = '".$db->escape($linkedElement)."' AND targettype = 'facture' AND fk_target = ".$objectId;
-                $sqlLink .= " UNION ";
-                $sqlLink .= "SELECT fk_target AS lid FROM ".MAIN_DB_PREFIX."element_element";
-                $sqlLink .= " WHERE targettype = '".$db->escape($linkedElement)."' AND sourcetype = 'facture' AND fk_source = ".$objectId;
-
-                $resLink = $db->query($sqlLink);
-                if ($resLink) {
-                    while ($rowLink = $db->fetch_object($resLink)) {
-                        $addr = self::getObjectAddressForDocument($db, $linkedElement, (int) $rowLink->lid);
-                        if ($addr !== null) {
-                            return $addr;
+        } elseif (isset(self::DOC_ADDRESS_TABLES[$element])) {
+            $fkAddress = self::getDocumentAddressId($db, $element, $objectId);
+            if ($fkAddress <= 0) {
+                if ($element !== 'facture') {
+                    $fkAddress = self::getLinkedEquipmentAddressId($db, $element, $objectId);
+                }
+                if ($fkAddress <= 0) {
+                    // Nothing on the document itself: take it from the documents it was made from
+                    $sources = ($element === 'facture') ? array('fichinter', 'commande', 'propal') : (($element === 'commande') ? array('propal') : array());
+                    foreach ($sources as $linkedElement) {
+                        foreach (self::getLinkedDocumentIds($db, $element, $objectId, $linkedElement) as $linkedId) {
+                            $addr = self::getObjectAddressForDocument($db, $linkedElement, $linkedId);
+                            if ($addr !== null) {
+                                $fkAddress = (int) $addr->id;
+                                break 2;
+                            }
                         }
                     }
                 }
+                if ($fkAddress > 0) {
+                    // Store it in the field, so the card shows the address the PDF uses
+                    self::setDocumentAddressId($db, $element, $objectId, $fkAddress);
+                }
             }
-            return null;
         } else {
             return null;
         }
@@ -780,6 +784,33 @@ class Equipment extends CommonObject
     }
 
     /**
+     * Objektadresse of the first equipment linked to a quote or order
+     *
+     * @param DoliDB $db
+     * @param string $element 'propal'|'commande'
+     * @param int    $objectId
+     * @return int societe id, 0 if none
+     */
+    public static function getLinkedEquipmentAddressId($db, $element, $objectId)
+    {
+        if ($element === 'propal') {
+            $table = 'equipmentmanager_propal_equipment';
+            $fk = 'fk_propal';
+        } elseif ($element === 'commande') {
+            $table = 'equipmentmanager_commande_equipment';
+            $fk = 'fk_commande';
+        } else {
+            return 0;
+        }
+        $sql = "SELECT e.fk_address FROM ".MAIN_DB_PREFIX.$table." l";
+        $sql .= " INNER JOIN ".MAIN_DB_PREFIX."equipmentmanager_equipment e ON e.rowid = l.fk_equipment";
+        $sql .= " WHERE l.".$fk." = ".((int) $objectId);
+        $sql .= " AND e.fk_address IS NOT NULL AND e.fk_address > 0";
+        $sql .= " ORDER BY l.date_creation ASC LIMIT 1";
+        return self::fetchFirstFkAddress($db, $sql);
+    }
+
+    /**
      * @param DoliDB $db Database handler
      * @param string $sql Query returning a single row with an fk_address column
      * @return int
@@ -791,6 +822,166 @@ class Equipment extends CommonObject
             return (int) $obj->fk_address;
         }
         return 0;
+    }
+
+    /** Extrafield on quotes, orders and invoices holding their Objektadresse (societe id) */
+    const DOC_ADDRESS_FIELD = 'eqm_object_address';
+
+    /** Elements with the Objektadresse field => their extrafields table */
+    const DOC_ADDRESS_TABLES = array('propal' => 'propal_extrafields', 'commande' => 'commande_extrafields', 'facture' => 'facture_extrafields');
+
+    /**
+     * Make sure quotes, orders and invoices have the "Objektadresse" field (also for installs
+     * that were updated by replacing the module folder without switching the module off and on).
+     * It lists the thirdparties flagged as Objektadresse; Dolibarr copies it when a quote
+     * becomes an order or an invoice. Its name differs from the flag on the thirdparty
+     * (equipmentmanager_object_address), else Dolibarr would copy that flag into new orders
+     * and invoices of that thirdparty as an address id.
+     * Quotes and orders that already have equipment get the address of that equipment in the
+     * field once (EQUIPMENTMANAGER_DOC_ADDRESS_FIELD = 2), so the card shows what the
+     * Anlagen tab and the PDF use.
+     *
+     * @param DoliDB $db
+     * @return void
+     */
+    public static function ensureDocumentAddressFields($db)
+    {
+        static $checked = false;
+        if ($checked || getDolGlobalInt('EQUIPMENTMANAGER_DOC_ADDRESS_FIELD') >= 2 || !self::isObjectAddressMigrated()) {
+            return;
+        }
+        $checked = true;
+
+        require_once DOL_DOCUMENT_ROOT.'/core/class/extrafields.class.php';
+        require_once DOL_DOCUMENT_ROOT.'/core/lib/admin.lib.php';
+        $ok = true;
+        foreach (array_keys(self::DOC_ADDRESS_TABLES) as $elementtype) {
+            if (getDolGlobalInt('EQUIPMENTMANAGER_DOC_ADDRESS_FIELD')) {
+                break;
+            }
+            $extrafields = new ExtraFields($db);
+            $extrafields->fetch_name_optionals_label($elementtype);
+            if (!empty($extrafields->attributes[$elementtype]['label'][self::DOC_ADDRESS_FIELD])) {
+                continue;
+            }
+            $res = $extrafields->addExtraField(
+                self::DOC_ADDRESS_FIELD,
+                'ObjectAddress',
+                'sellist',
+                900,
+                '',
+                $elementtype,
+                0,
+                0,
+                '',
+                array('options' => array('societe:nom|town:rowid::(extra.equipmentmanager_object_address:=:1)' => null)),
+                1,          // also editable on validated documents
+                '',
+                '-1',       // card; column in the lists, off by default
+                'ObjectAddressFieldHelp',
+                '',
+                '',
+                'equipmentmanager@equipmentmanager',
+                'isModEnabled("equipmentmanager")',
+                0,
+                0           // not printed by the templates: pdf_build_address adds it below the customer
+            );
+            if ($res <= 0) {
+                $ok = false;
+                dol_syslog(__METHOD__.' '.$elementtype.': '.$extrafields->error, LOG_ERR);
+            }
+        }
+        if (!$ok) {
+            return;
+        }
+        if (!getDolGlobalInt('EQUIPMENTMANAGER_DOC_ADDRESS_FIELD')) {
+            dolibarr_set_const($db, 'EQUIPMENTMANAGER_DOC_ADDRESS_FIELD', '1', 'chaine', 0, '', 0);
+        }
+        // Quotes and orders with equipment from before the field: address of that equipment
+        foreach (array('propal' => 'fk_propal', 'commande' => 'fk_commande') as $element => $fkcol) {
+            $res = $db->query("SELECT DISTINCT ".$fkcol." AS id FROM ".MAIN_DB_PREFIX."equipmentmanager_".$element."_equipment");
+            while ($res && ($obj = $db->fetch_object($res))) {
+                if (self::getDocumentAddressId($db, $element, (int) $obj->id) > 0) {
+                    continue;
+                }
+                $fkAddress = self::getLinkedEquipmentAddressId($db, $element, (int) $obj->id);
+                if ($fkAddress > 0) {
+                    self::setDocumentAddressId($db, $element, (int) $obj->id, $fkAddress);
+                }
+            }
+        }
+        dolibarr_set_const($db, 'EQUIPMENTMANAGER_DOC_ADDRESS_FIELD', '2', 'chaine', 0, '', 0);
+    }
+
+    /**
+     * Objektadresse chosen directly on a quote, order or invoice
+     *
+     * @param DoliDB $db
+     * @param string $element 'propal'|'commande'|'facture'
+     * @param int    $objectId
+     * @return int societe id, 0 if none
+     */
+    public static function getDocumentAddressId($db, $element, $objectId)
+    {
+        if (!isset(self::DOC_ADDRESS_TABLES[$element]) || (int) $objectId <= 0) {
+            return 0;
+        }
+        self::ensureDocumentAddressFields($db);
+        if (!getDolGlobalInt('EQUIPMENTMANAGER_DOC_ADDRESS_FIELD')) {
+            return 0;
+        }
+        $sql = "SELECT ".self::DOC_ADDRESS_FIELD." AS fk_address FROM ".MAIN_DB_PREFIX.self::DOC_ADDRESS_TABLES[$element];
+        $sql .= " WHERE fk_object = ".((int) $objectId);
+        return self::fetchFirstFkAddress($db, $sql);
+    }
+
+    /**
+     * Store the Objektadresse of a quote, order or invoice
+     *
+     * @param DoliDB $db
+     * @param string $element 'propal'|'commande'|'facture'
+     * @param int    $objectId
+     * @param int    $addressId societe id, 0 removes it
+     * @return bool
+     */
+    public static function setDocumentAddressId($db, $element, $objectId, $addressId)
+    {
+        if (!isset(self::DOC_ADDRESS_TABLES[$element]) || (int) $objectId <= 0) {
+            return false;
+        }
+        self::ensureDocumentAddressFields($db);
+        if (!getDolGlobalInt('EQUIPMENTMANAGER_DOC_ADDRESS_FIELD')) {
+            return false;
+        }
+        $value = ((int) $addressId > 0) ? (string) ((int) $addressId) : 'NULL';
+        $sql = "INSERT INTO ".MAIN_DB_PREFIX.self::DOC_ADDRESS_TABLES[$element]." (fk_object, ".self::DOC_ADDRESS_FIELD.")";
+        $sql .= " VALUES (".((int) $objectId).", ".$value.")";
+        $sql .= " ON DUPLICATE KEY UPDATE ".self::DOC_ADDRESS_FIELD." = ".$value;
+        return (bool) $db->query($sql);
+    }
+
+    /**
+     * Ids of the documents of one type linked to a document (both directions of element_element)
+     *
+     * @param DoliDB $db
+     * @param string $element    Document type, e.g. 'facture'
+     * @param int    $objectId   Document id
+     * @param string $linkedType Type of the linked documents, e.g. 'commande'
+     * @return int[]
+     */
+    public static function getLinkedDocumentIds($db, $element, $objectId, $linkedType)
+    {
+        $ids = array();
+        $sql = "SELECT fk_source AS lid FROM ".MAIN_DB_PREFIX."element_element";
+        $sql .= " WHERE sourcetype = '".$db->escape($linkedType)."' AND targettype = '".$db->escape($element)."' AND fk_target = ".((int) $objectId);
+        $sql .= " UNION ";
+        $sql .= "SELECT fk_target AS lid FROM ".MAIN_DB_PREFIX."element_element";
+        $sql .= " WHERE targettype = '".$db->escape($linkedType)."' AND sourcetype = '".$db->escape($element)."' AND fk_source = ".((int) $objectId);
+        $res = $db->query($sql);
+        while ($res && ($row = $db->fetch_object($res))) {
+            $ids[] = (int) $row->lid;
+        }
+        return $ids;
     }
 
     /**

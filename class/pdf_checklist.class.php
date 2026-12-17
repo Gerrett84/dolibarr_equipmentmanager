@@ -323,7 +323,12 @@ class pdf_checklist
             $pdf->SetFont('', '', $default_font_size - 1);
             $pdf->SetTextColor(0, 0, 0);
             $pdf->SetXY($this->marge_gauche, $posy);
-            $pdf->MultiCell(0, 5, $outputlangs->transnoentities('ObjectAddress').': '.$this->pdfStr(str_replace("\n", ' ', $objAddr)), 0, 'L');
+            // "Objektadresse:" in bold, the address in normal weight on the same line
+            $pdf->SetFont('', 'B', $default_font_size - 1);
+            $pdf->Write(5, $outputlangs->transnoentities('ObjectAddress').': ');
+            $pdf->SetFont('', '', $default_font_size - 1);
+            $pdf->Write(5, $this->pdfStr(str_replace("\n", ' ', $objAddr)));
+            $pdf->Ln(5);
             $posy = $pdf->GetY() + 1;
         }
 

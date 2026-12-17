@@ -1563,7 +1563,7 @@ function getInterventionObjectAddresses($intervention_id) {
  * GET/POST /detail/{intervention_id}/{equipment_id}
  */
 function handleDetail($method, $parts, $input) {
-    global $db, $user, $conf;
+    global $db, $user, $conf, $langs;
 
     $intervention_id = (int)($parts[1] ?? 0);
     $equipment_id = (int)($parts[2] ?? 0);  // 0 = general entries (no equipment)
@@ -1686,6 +1686,13 @@ function handleDetail($method, $parts, $input) {
                 http_response_code(500);
                 echo json_encode(['error' => 'Failed to save summary']);
             }
+            return;
+        }
+
+        // v6.3.2: no entry without a description of the work done (defects stay optional)
+        if (trim((string) ($input['work_done'] ?? '')) === '') {
+            http_response_code(400);
+            echo json_encode(['error' => $langs->transnoentities('WorkDoneRequired')]);
             return;
         }
 
