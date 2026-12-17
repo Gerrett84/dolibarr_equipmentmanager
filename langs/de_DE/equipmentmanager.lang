@@ -588,6 +588,7 @@ NotApplicable=Nicht vorhanden
 
 # Checklist UI
 CheckPoint=Prüfpunkt
+ChecklistContinued=Fortsetzung
 Result=Ergebnis
 DefectPhoto=Mangel-Foto
 DefectMaterials=Material für Mängelbeseitigung

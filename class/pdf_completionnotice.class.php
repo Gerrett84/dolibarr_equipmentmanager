@@ -217,7 +217,7 @@ class pdf_completionnotice extends pdf_emletter
     {
         $fs = pdf_getPDFFontSize($outputlangs);
         $y = $pdf->GetY();
-        $pdf->SetTextColor(0, 0, 60);
+        $pdf->SetTextColor(...EqmPdfHead::titleColor());
         $pdf->SetFont('', 'B', $fs - 1);
         $pdf->SetXY($this->marge_gauche, $y);
         $pdf->Cell($this->contentWidth, 5, $outputlangs->convToOutputCharset($outputlangs->transnoentities("CompletionNoticeSerials", $this->emetteur->name)), 0, 0, 'L');
