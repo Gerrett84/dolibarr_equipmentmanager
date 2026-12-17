@@ -88,7 +88,7 @@ $solCols = array(
     'EQUIPMENTMANAGER_SOL_COL_OBJADDRESS'  => array('label' => $langs->trans('ServiceOrderColObjAddress'),  'default' => '1'),
     'EQUIPMENTMANAGER_SOL_COL_NBANLAGEN'   => array('label' => $langs->trans('ServiceOrderColNbAnlagen'),   'default' => '0'),
     'EQUIPMENTMANAGER_SOL_COL_TYPES'       => array('label' => $langs->trans('ServiceOrderColTypes'),       'default' => '0'),
-    'EQUIPMENTMANAGER_SOL_COL_DESCRIPTION' => array('label' => $langs->trans('ServiceOrderColDescription'), 'default' => '0'),
+    'EQUIPMENTMANAGER_SOL_COL_DESCRIPTION' => array('label' => $langs->trans('ServiceOrderColDescription'), 'default' => '1'),
     'EQUIPMENTMANAGER_SOL_COL_TECH'        => array('label' => $langs->trans('ServiceOrderColTech'),        'default' => '1'),
 );
 foreach ($solCols as $key => $def) {
