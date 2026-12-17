@@ -86,7 +86,7 @@ function buildStatusFilter($status, $prefix = 'f')
 $showObjAddress  = getDolGlobalString('EQUIPMENTMANAGER_SOL_COL_OBJADDRESS',  '1') != '0';
 $showNbAnlagen   = getDolGlobalString('EQUIPMENTMANAGER_SOL_COL_NBANLAGEN',   '0') != '0';
 $showTypes       = getDolGlobalString('EQUIPMENTMANAGER_SOL_COL_TYPES',       '0') != '0';
-$showDescription = getDolGlobalString('EQUIPMENTMANAGER_SOL_COL_DESCRIPTION', '0') != '0';
+$showDescription = getDolGlobalString('EQUIPMENTMANAGER_SOL_COL_DESCRIPTION', '1') != '0';
 $showTech        = getDolGlobalString('EQUIPMENTMANAGER_SOL_COL_TECH',        '1') != '0';
 $showTermin      = getDolGlobalString('EQUIPMENTMANAGER_SOL_COL_TERMIN',      '1') != '0';
 
