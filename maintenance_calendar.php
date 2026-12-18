@@ -101,12 +101,10 @@ $sql .= " addr_s.town as address_town,";
 $sql .= " (SELECT COUNT(*) FROM ".MAIN_DB_PREFIX."equipmentmanager_intervention_link il";
 $sql .= "  INNER JOIN ".MAIN_DB_PREFIX."fichinter f ON il.fk_intervention = f.rowid";
 $sql .= "  WHERE il.fk_equipment = t.rowid AND il.link_type = 'maintenance'";
-$sql .= "  AND f.fk_statut >= 1 AND f.fk_statut < 3) as has_open_maintenance,";
-$sql .= " (SELECT COUNT(*) FROM ".MAIN_DB_PREFIX."equipmentmanager_intervention_link il2";
-$sql .= "  INNER JOIN ".MAIN_DB_PREFIX."fichinter f2 ON il2.fk_intervention = f2.rowid";
-$sql .= "  WHERE il2.fk_equipment = t.rowid AND il2.link_type = 'maintenance'";
-$sql .= "  AND f2.fk_statut = 3 AND YEAR(f2.date_valid) = ".(int)$year;
-$sql .= "  AND MONTH(f2.date_valid) = ".(int)$month.") as is_completed";
+$sql .= "  AND f.fk_statut IN (0, 1, 2)) as has_open_maintenance,";
+// Done: closed order or last maintenance date from one month before to three months after the
+// month shown (same rule as the maintenance overview and the PWA, counted from the year shown)
+$sql .= " (CASE WHEN ".Equipment::sqlMaintenanceDone('t', "DATE('".sprintf('%04d-%02d-01', $year, $month)."')")." THEN 1 ELSE 0 END) as is_completed";
 $sql .= " FROM ".MAIN_DB_PREFIX."equipmentmanager_equipment as t";
 $sql .= " LEFT JOIN ".MAIN_DB_PREFIX."societe as s ON t.fk_soc = s.rowid";
 $sql .= " LEFT JOIN ".MAIN_DB_PREFIX."societe as addr_s ON t.fk_address = addr_s.rowid";

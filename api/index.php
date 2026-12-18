@@ -4147,48 +4147,37 @@ function handleMaintenanceOverview($method, $parts, $input) {
         return;
     }
 
-    // Fetch active equipment with active contract, address + maintenance info
-    // maint_status based on maintenance_month — same logic as backend maintenance dashboard
+    // Fetch active equipment with address + maintenance info.
+    // maint_status: same rule as the backend maintenance overview (Equipment::sqlDueMonth/sqlMaintenanceDone):
+    // done = closed order or last maintenance date from one month before to three months after the due month;
+    // otherwise overdue/due/soon/future by the due month, which is in the next year for January seen from
+    // December and last December seen from January.
+    dol_include_once('/equipmentmanager/class/equipment.class.php');
+    $cur_year = (int) date('Y');
+    $cur_month = (int) date('n');
+    $due = Equipment::sqlDueMonth('e', $cur_year, $cur_month, false);
+    $first = "DATE('".sprintf('%04d-%02d-01', $cur_year, $cur_month)."')";
     $sql  = "SELECT e.rowid as equipment_id, e.equipment_number, e.label, e.equipment_type,";
     $sql .= " e.maintenance_month, e.last_maintenance_date, e.fk_soc, e.fk_address,";
     $sql .= " s.nom as customer_name, s.address as cust_addr, s.zip as cust_zip, s.town as cust_town,";
     $sql .= " addr_s.nom as addr_name, addr_s.address as addr_street, addr_s.zip as addr_zip, addr_s.town as addr_town,";
+    $sql .= " YEAR(".$due.") as due_year,";
     $sql .= " CASE";
     $sql .= "  WHEN e.maintenance_month IS NULL THEN 'none'";
-    // Done check 1: last_maintenance_date in current year near maintenance_month
-    // Done check 2: closed maintenance intervention (fk_statut=3) in current year near maintenance_month
-    $sql .= "  WHEN (";
-    // Done check 1: last_maintenance_date in current year within ±1 month of scheduled month (with Jan/Dec wrap)
-    $sql .= "   (e.last_maintenance_date IS NOT NULL";
-    $sql .= "    AND YEAR(e.last_maintenance_date) = YEAR(CURDATE())";
-    $sql .= "    AND (MONTH(e.last_maintenance_date) = e.maintenance_month";
-    $sql .= "     OR MONTH(e.last_maintenance_date) = IF(e.maintenance_month = 1, 12, e.maintenance_month - 1)";
-    $sql .= "     OR MONTH(e.last_maintenance_date) = IF(e.maintenance_month = 12, 1, e.maintenance_month + 1)))";
-    // Done check 2: closed maintenance intervention in current year within ±1 month (with Jan/Dec wrap)
-    $sql .= "   OR EXISTS (";
-    $sql .= "    SELECT 1 FROM ".MAIN_DB_PREFIX."fichinter f3";
-    $sql .= "    JOIN ".MAIN_DB_PREFIX."equipmentmanager_intervention_link il3 ON il3.fk_intervention = f3.rowid";
-    $sql .= "    WHERE il3.fk_equipment = e.rowid AND il3.link_type = 'maintenance'";
-    $sql .= "    AND f3.fk_statut = 3";
-    $sql .= "    AND YEAR(f3.date_valid) = YEAR(CURDATE())";
-    $sql .= "    AND (MONTH(f3.date_valid) = e.maintenance_month";
-    $sql .= "     OR MONTH(f3.date_valid) = IF(e.maintenance_month = 1, 12, e.maintenance_month - 1)";
-    $sql .= "     OR MONTH(f3.date_valid) = IF(e.maintenance_month = 12, 1, e.maintenance_month + 1))";
-    $sql .= "   )";
-    $sql .= "  ) THEN 'done'";
-    $sql .= "  WHEN e.maintenance_month < MONTH(CURDATE()) THEN 'overdue'";
-    $sql .= "  WHEN e.maintenance_month = MONTH(CURDATE()) THEN 'due'";
-    $sql .= "  WHEN e.maintenance_month = MONTH(DATE_ADD(CURDATE(), INTERVAL 1 MONTH)) THEN 'soon'";
+    $sql .= "  WHEN ".Equipment::sqlMaintenanceDone('e', $due)." THEN 'done'";
+    $sql .= "  WHEN ".$due." < ".$first." THEN 'overdue'";
+    $sql .= "  WHEN ".$due." = ".$first." THEN 'due'";
+    $sql .= "  WHEN ".$due." = DATE_ADD(".$first.", INTERVAL 1 MONTH) THEN 'soon'";
     $sql .= "  ELSE 'future'";
     $sql .= " END as maint_status,";
     // Find open maintenance intervention for this equipment
     $sql .= " (SELECT f.rowid FROM ".MAIN_DB_PREFIX."fichinter f";
     $sql .= "  JOIN ".MAIN_DB_PREFIX."equipmentmanager_intervention_link il ON il.fk_intervention = f.rowid";
-    $sql .= "  WHERE il.fk_equipment = e.rowid AND il.link_type = 'maintenance' AND f.fk_statut IN (0,1)";
+    $sql .= "  WHERE il.fk_equipment = e.rowid AND il.link_type = 'maintenance' AND f.fk_statut IN (0, 1, 2)";
     $sql .= "  ORDER BY f.dateo DESC LIMIT 1) as open_intervention_id,";
     $sql .= " (SELECT f.ref FROM ".MAIN_DB_PREFIX."fichinter f";
     $sql .= "  JOIN ".MAIN_DB_PREFIX."equipmentmanager_intervention_link il ON il.fk_intervention = f.rowid";
-    $sql .= "  WHERE il.fk_equipment = e.rowid AND il.link_type = 'maintenance' AND f.fk_statut IN (0,1)";
+    $sql .= "  WHERE il.fk_equipment = e.rowid AND il.link_type = 'maintenance' AND f.fk_statut IN (0, 1, 2)";
     $sql .= "  ORDER BY f.dateo DESC LIMIT 1) as open_intervention_ref";
     $sql .= " FROM ".MAIN_DB_PREFIX."equipmentmanager_equipment e";
     $sql .= " LEFT JOIN ".MAIN_DB_PREFIX."societe s ON s.rowid = e.fk_soc";
@@ -4252,6 +4241,7 @@ function handleMaintenanceOverview($method, $parts, $input) {
             'type'                  => $obj->equipment_type,
             'maint_status'          => $obj->maint_status,
             'maintenance_month'     => $obj->maintenance_month ? (int)$obj->maintenance_month : null,
+            'due_year'              => $obj->due_year ? (int)$obj->due_year : null,
             'open_intervention_id'  => $obj->open_intervention_id ? (int)$obj->open_intervention_id : null,
             'open_intervention_ref' => $obj->open_intervention_ref ?: null
         ];
