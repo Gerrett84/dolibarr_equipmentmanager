@@ -512,11 +512,71 @@ class Equipment extends CommonObject
     }
 
     /**
+     * SQL expression: first day of the month in which the maintenance of an equipment is due, seen
+     * from a given month. Used by the maintenance overview, the home tile and the PWA, so that they
+     * agree at the turn of the year:
+     * - due this month or next month: that month, also when next month is in the next year
+     *   (in December, January maintenance is due next January, not last January);
+     * - in January, December maintenance is last December (overdue);
+     * - otherwise the maintenance month of the same year (earlier months: overdue, later: planned).
+     * For semi-annual equipment the second month (six months later) counts when it is this or next month.
+     *
+     * @param string $alias      Alias of the equipment table in the query
+     * @param int    $year       Year of the month seen from
+     * @param int    $month      Month seen from (1-12)
+     * @param bool   $semiAnnual Take the second month of semi-annual equipment into account
+     * @return string SQL date expression (NULL without maintenance month)
+     */
+    public static function sqlDueMonth($alias, $year, $month, $semiAnnual = true)
+    {
+        $year = (int) $year;
+        $month = (int) $month;
+        $m = $alias.'.maintenance_month';
+        $first = "DATE('".sprintf('%04d-%02d-01', $year, $month)."')";
+        $sql = "CASE";
+        $sql .= " WHEN MOD(".$m." - ".$month." + 12, 12) <= 1 THEN DATE_ADD(".$first.", INTERVAL MOD(".$m." - ".$month." + 12, 12) MONTH)";
+        if ($semiAnnual) {
+            $sql .= " WHEN ".$alias.".maintenance_interval = 'semi_annual' AND MOD(".$m." - ".$month." + 18, 12) <= 1";
+            $sql .= " THEN DATE_ADD(".$first.", INTERVAL MOD(".$m." - ".$month." + 18, 12) MONTH)";
+        }
+        if ($month == 1) {
+            $sql .= " WHEN ".$m." = 12".($semiAnnual ? " OR (".$alias.".maintenance_interval = 'semi_annual' AND ".$m." = 6)" : "");
+            $sql .= " THEN DATE('".sprintf('%04d', $year - 1)."-12-01')";
+        }
+        $sql .= " ELSE DATE_ADD(DATE('".sprintf('%04d', $year)."-01-01'), INTERVAL ".$m." - 1 MONTH)";
+        $sql .= " END";
+        return $sql;
+    }
+
+    /**
+     * SQL condition: the maintenance due in a given month is done, i.e. a closed maintenance order
+     * (released in that time) or the last maintenance date set by hand lies between one month before
+     * and three months after that month (completed a little early or late). Same rule in the
+     * maintenance overview, calendar, map, home tile and PWA.
+     *
+     * @param string $alias  Alias of the equipment table in the query
+     * @param string $dueSql SQL date expression: first day of the month the maintenance is due
+     * @return string SQL condition, never NULL
+     */
+    public static function sqlMaintenanceDone($alias, $dueSql)
+    {
+        $from = "DATE_SUB(".$dueSql.", INTERVAL 1 MONTH)";
+        $to = "DATE_ADD(".$dueSql.", INTERVAL 4 MONTH)";
+        $sql = "(EXISTS (SELECT 1 FROM ".MAIN_DB_PREFIX."equipmentmanager_intervention_link ild";
+        $sql .= " INNER JOIN ".MAIN_DB_PREFIX."fichinter fid ON ild.fk_intervention = fid.rowid";
+        $sql .= " WHERE ild.fk_equipment = ".$alias.".rowid AND ild.link_type = 'maintenance' AND fid.fk_statut = 3";
+        $sql .= " AND fid.date_valid >= ".$from." AND fid.date_valid < ".$to.")";
+        $sql .= " OR (".$alias.".last_maintenance_date IS NOT NULL AND (".$dueSql.") IS NOT NULL";
+        $sql .= " AND ".$alias.".last_maintenance_date >= ".$from." AND ".$alias.".last_maintenance_date < ".$to."))";
+        return $sql;
+    }
+
+    /**
      * Count equipment with due/overdue maintenance, using the same month-based
      * logic as maintenance_dashboard.php (kept in sync manually - both need the
      * same current/next-month + overdue-lookback rules to stay consistent for users).
      * 'pending' and 'inprogress' mirror the per-row Pending/InProgress badges shown
-     * on that page (based on whether an open - fk_statut 1 or 2 - maintenance
+     * on that page (based on whether an open - fk_statut 0, 1 or 2 - maintenance
      * fichinter is already linked). 'pending_overdue' is the subset of 'pending'
      * that is already past due, meant to be used as a WorkboardResponse's
      * nbtodolate (Dolibarr's native todo+late badge pattern, see
@@ -543,7 +603,7 @@ class Equipment extends CommonObject
         $sql .= "   INNER JOIN ".MAIN_DB_PREFIX."fichinter f ON il.fk_intervention = f.rowid";
         $sql .= "   WHERE il.fk_equipment = t.rowid";
         $sql .= "   AND il.link_type = 'maintenance'";
-        $sql .= "   AND f.fk_statut >= 1 AND f.fk_statut < 3) as has_open_maintenance";
+        $sql .= "   AND f.fk_statut IN (0, 1, 2)) as has_open_maintenance";
         $sql .= " FROM ".MAIN_DB_PREFIX."equipmentmanager_equipment as t";
         $sql .= " WHERE t.entity IN (".getEntity('equipmentmanager').")";
         $sql .= " AND t.status = 1";
@@ -559,28 +619,7 @@ class Equipment extends CommonObject
             $sql .= " OR (t.maintenance_interval = 'semi_annual' AND t.maintenance_month = 6)";
         }
         $sql .= " )";
-        $sql .= " AND NOT EXISTS (";
-        $sql .= "   SELECT 1 FROM ".MAIN_DB_PREFIX."equipmentmanager_intervention_link il2";
-        $sql .= "   INNER JOIN ".MAIN_DB_PREFIX."fichinter f2 ON il2.fk_intervention = f2.rowid";
-        $sql .= "   WHERE il2.fk_equipment = t.rowid";
-        $sql .= "   AND il2.link_type = 'maintenance'";
-        $sql .= "   AND f2.fk_statut = 3";
-        $sql .= "   AND (";
-        $sql .= "     (YEAR(f2.date_valid) = ".$current_year." AND MONTH(f2.date_valid) BETWEEN GREATEST(1, t.maintenance_month - 1) AND LEAST(12, t.maintenance_month + 3))";
-        if ($current_month <= 2) {
-            $sql .= "     OR (t.maintenance_month = 12 AND YEAR(f2.date_valid) = ".($current_year - 1)." AND MONTH(f2.date_valid) = 12)";
-        }
-        $sql .= "   )";
-        $sql .= " )";
-        $sql .= " AND NOT (";
-        $sql .= "   t.last_maintenance_date IS NOT NULL";
-        $sql .= "   AND (";
-        $sql .= "     (YEAR(t.last_maintenance_date) = ".$current_year." AND MONTH(t.last_maintenance_date) BETWEEN GREATEST(1, t.maintenance_month - 1) AND LEAST(12, t.maintenance_month + 3))";
-        if ($current_month <= 2) {
-            $sql .= "     OR (t.maintenance_month = 12 AND YEAR(t.last_maintenance_date) = ".($current_year - 1)." AND MONTH(t.last_maintenance_date) = 12)";
-        }
-        $sql .= "   )";
-        $sql .= " )";
+        $sql .= " AND NOT ".self::sqlMaintenanceDone('t', self::sqlDueMonth('t', $current_year, $current_month));
 
         $pending = 0;
         $pending_overdue = 0;

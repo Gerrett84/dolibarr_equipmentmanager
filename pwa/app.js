@@ -5207,8 +5207,6 @@ class ServiceReportApp {
         container = container || document.getElementById('maintenanceList');
         container.innerHTML = '';
 
-        const nextYear = new Date().getFullYear() + 1;
-
         const statusColors = {
             overdue:   '#f44336',
             due:       '#ff9800',
@@ -5224,7 +5222,7 @@ class ServiceReportApp {
             soon:      'Nächster Monat',
             future:    'Geplant',
             done:      'Erledigt',
-            next_year: `Fällig ${nextYear}`,
+            next_year: 'Fällig',
             none:      'Kein Monat'
         };
 
@@ -5252,11 +5250,13 @@ class ServiceReportApp {
         const filteredGroups = groups.map(group => {
             const equipment = group.equipment.map(eq => {
                 const s = eq.maint_status;
-                // Done this year → check if next occurrence (next year) falls within window
+                // Done → next maintenance one year after the due month (due_year from the server: a
+                // January maintenance done early in December is due again in January a year later)
                 if (s === 'done') {
                     if (!eq.maintenance_month) return null;
-                    const monthsUntilNext = (eq.maintenance_month + 12) - currentMonth;
-                    return monthsUntilNext <= monthsAhead ? { ...eq, displayStatus: 'next_year' } : null;
+                    const nextDueYear = (eq.due_year || today.getFullYear()) + 1;
+                    const monthsUntilNext = (nextDueYear - today.getFullYear()) * 12 + eq.maintenance_month - currentMonth;
+                    return monthsUntilNext <= monthsAhead ? { ...eq, displayStatus: 'next_year', nextDueYear } : null;
                 }
                 if (s === 'overdue' || s === 'due') return { ...eq, displayStatus: s };
                 if (s === 'none') return { ...eq, displayStatus: s };
@@ -5348,7 +5348,7 @@ class ServiceReportApp {
                 group.equipment.forEach(eq => {
                     const color = statusColors[eq.displayStatus] || '#9e9e9e';
                     const typeLabel = (this.equipmentTypeLabels || {})[eq.type] || eq.type || '';
-                    const statusLabel = statusLabels[eq.displayStatus] || '';
+                    const statusLabel = eq.displayStatus === 'next_year' ? `Fällig ${eq.nextDueYear}` : (statusLabels[eq.displayStatus] || '');
 
                     const itemEl = document.createElement('div');
                     itemEl.className = 'maint-eq-item';
