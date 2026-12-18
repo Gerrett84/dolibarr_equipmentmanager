@@ -150,12 +150,12 @@ $sql .= " addr_s.nom as address_label,";
 $sql .= " addr_s.address as address_street,";
 $sql .= " addr_s.zip as address_zip,";
 $sql .= " addr_s.town as address_town,";
-// FIX: Prüfe bereits ab Status 1 (Validiert)
+// Open maintenance order: draft, released or signed, not yet closed (same rule as the PWA and maintenance_auto_create.php)
 $sql .= " (SELECT COUNT(*) FROM ".MAIN_DB_PREFIX."equipmentmanager_intervention_link il";
 $sql .= "  INNER JOIN ".MAIN_DB_PREFIX."fichinter f ON il.fk_intervention = f.rowid";
 $sql .= "  WHERE il.fk_equipment = t.rowid";
 $sql .= "  AND il.link_type = 'maintenance'";
-$sql .= "  AND f.fk_statut >= 1 AND f.fk_statut < 3) as has_open_maintenance";
+$sql .= "  AND f.fk_statut IN (0, 1, 2)) as has_open_maintenance";
 $sql .= " FROM ".MAIN_DB_PREFIX."equipmentmanager_equipment as t";
 $sql .= " LEFT JOIN ".MAIN_DB_PREFIX."societe as s ON t.fk_soc = s.rowid";
 $sql .= " LEFT JOIN ".MAIN_DB_PREFIX."societe as addr_s ON t.fk_address = addr_s.rowid";
@@ -184,34 +184,9 @@ if ($current_month == 1) {
     $sql .= " OR (t.maintenance_interval = 'semi_annual' AND t.maintenance_month = 6)"; // Juni -> Dezember
 }
 $sql .= ")";
-// Blende bereits erledigte aus
-// Für Dezember-Wartungen im Januar: prüfe Vorjahr ODER aktuelles Jahr
-$sql .= " AND NOT EXISTS (";
-$sql .= "   SELECT 1 FROM ".MAIN_DB_PREFIX."equipmentmanager_intervention_link il2";
-$sql .= "   INNER JOIN ".MAIN_DB_PREFIX."fichinter f2 ON il2.fk_intervention = f2.rowid";
-$sql .= "   WHERE il2.fk_equipment = t.rowid";
-$sql .= "   AND il2.link_type = 'maintenance'";
-$sql .= "   AND f2.fk_statut = 3";
-$sql .= "   AND (";
-// Normale Wartungen: im aktuellen Jahr erledigt (Toleranz: -1 bis +3 Monate)
-$sql .= "     (YEAR(f2.date_valid) = ".$current_year." AND MONTH(f2.date_valid) BETWEEN GREATEST(1, t.maintenance_month - 1) AND LEAST(12, t.maintenance_month + 3))";
-// Dezember-Wartungen: auch Vorjahr prüfen
-if ($current_month <= 2) {
-    $sql .= "     OR (t.maintenance_month = 12 AND YEAR(f2.date_valid) = ".($current_year - 1)." AND MONTH(f2.date_valid) = 12)";
-}
-$sql .= "   )";
-$sql .= " )";
-$sql .= " AND NOT (";
-$sql .= "   t.last_maintenance_date IS NOT NULL";
-$sql .= "   AND (";
-// Normale Wartungen: im aktuellen Jahr erledigt (Toleranz: -1 bis +3 Monate)
-$sql .= "     (YEAR(t.last_maintenance_date) = ".$current_year." AND MONTH(t.last_maintenance_date) BETWEEN GREATEST(1, t.maintenance_month - 1) AND LEAST(12, t.maintenance_month + 3))";
-// Dezember-Wartungen: auch Vorjahr prüfen
-if ($current_month <= 2) {
-    $sql .= "     OR (t.maintenance_month = 12 AND YEAR(t.last_maintenance_date) = ".($current_year - 1)." AND MONTH(t.last_maintenance_date) = 12)";
-}
-$sql .= "   )";
-$sql .= " )";
+// Hide maintenance already done: closed order or last maintenance date from one month before to
+// three months after the due month, counted in the right year (December -> January)
+$sql .= " AND NOT ".Equipment::sqlMaintenanceDone('t', Equipment::sqlDueMonth('t', $current_year, $current_month));
 $sql .= " ORDER BY t.maintenance_month, addr_s.town, addr_s.nom, t.equipment_number";
 
 $resql = $db->query($sql);
@@ -224,30 +199,7 @@ if ($resql) {
     $sql_completed .= " FROM ".MAIN_DB_PREFIX."equipmentmanager_equipment t";
     $sql_completed .= " WHERE t.maintenance_month = ".$current_month;
     $sql_completed .= " AND t.status = 1";
-    $sql_completed .= " AND (";
-    $sql_completed .= "   EXISTS (";
-    $sql_completed .= "     SELECT 1 FROM ".MAIN_DB_PREFIX."equipmentmanager_intervention_link il";
-    $sql_completed .= "     INNER JOIN ".MAIN_DB_PREFIX."fichinter f ON il.fk_intervention = f.rowid";
-    $sql_completed .= "     WHERE il.fk_equipment = t.rowid";
-    $sql_completed .= "     AND il.link_type = 'maintenance'";
-    $sql_completed .= "     AND f.fk_statut = 3";
-    $sql_completed .= "     AND YEAR(f.date_valid) = ".$current_year;
-    $sql_completed .= "     AND (";
-    $sql_completed .= "       MONTH(f.date_valid) = t.maintenance_month";
-    $sql_completed .= "       OR MONTH(f.date_valid) = t.maintenance_month - 1";
-    $sql_completed .= "       OR (t.maintenance_month = 1 AND MONTH(f.date_valid) = 12)";
-    $sql_completed .= "     )";
-    $sql_completed .= "   )";
-    $sql_completed .= "   OR (";
-    $sql_completed .= "     t.last_maintenance_date IS NOT NULL";
-    $sql_completed .= "     AND YEAR(t.last_maintenance_date) = ".$current_year;
-    $sql_completed .= "     AND (";
-    $sql_completed .= "       MONTH(t.last_maintenance_date) = t.maintenance_month";
-    $sql_completed .= "       OR MONTH(t.last_maintenance_date) = t.maintenance_month - 1";
-    $sql_completed .= "       OR (t.maintenance_month = 1 AND MONTH(t.last_maintenance_date) = 12)";
-    $sql_completed .= "     )";
-    $sql_completed .= "   )";
-    $sql_completed .= " )";
+    $sql_completed .= " AND ".Equipment::sqlMaintenanceDone('t', Equipment::sqlDueMonth('t', $current_year, $current_month));
     
     $resql_completed = $db->query($sql_completed);
     $completed_count = 0;
@@ -539,7 +491,7 @@ if ($resql) {
                         $sql_int .= " ON f.rowid = il.fk_intervention";
                         $sql_int .= " WHERE il.fk_equipment = ".(int)$equip->rowid;
                         $sql_int .= " AND il.link_type = 'maintenance'";
-                        $sql_int .= " AND f.fk_statut >= 1 AND f.fk_statut < 3";
+                        $sql_int .= " AND f.fk_statut IN (0, 1, 2)";
                         $sql_int .= " ORDER BY f.datec DESC LIMIT 1";
                         
                         $resql_int = $db->query($sql_int);
