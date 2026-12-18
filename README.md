@@ -1,6 +1,6 @@
 # Dolibarr Equipment Manager
 
-**Version 6.3.2** | Professionelle Anlagenverwaltung mit PWA, Checklisten & Wartungsplanung
+**Version 6.3.3** | Professionelle Anlagenverwaltung mit PWA, Checklisten & Wartungsplanung
 
 [![Dolibarr](https://img.shields.io/badge/Dolibarr-16.0%2B-blue.svg)](https://www.dolibarr.org)
 [![License](https://img.shields.io/badge/license-GPL--3.0-green.svg)](LICENSE)
@@ -11,6 +11,12 @@
 -----
 
 ## Features
+
+### NEU in v6.3.3: Wartungsstatus am Jahreswechsel & einheitliches „Erledigt“
+
+- **Januar-Wartungen im Dezember sichtbar** – im Dezember gelten die Januar-Wartungen wieder als „nächster Monat“. Bisher wurden sie durch die Wartung vom letzten Januar als erledigt gewertet und fehlten in Wartungsübersicht, Startseiten-Kachel und PWA. Im Januar stehen Dezember-Wartungen, die im November vorgezogen oder im Januar nachgeholt wurden, nicht mehr als überfällig da
+- **Eine Regel für „Erledigt“** – Wartungsübersicht, Kachel „Erledigt“, Startseiten-Kachel, Wartungskalender, Wartungskarte und PWA zählen dasselbe: ein abgeschlossener Wartungsauftrag oder das Datum der letzten Wartung von einem Monat vor bis drei Monate nach dem Fälligkeitsmonat. Der Kalender zählt jetzt auch etwas früher oder später erledigte Wartungen und das von Hand eingetragene Datum
+- **„In Bearbeitung“ überall gleich** – eine Anlage ist in Bearbeitung, sobald sie einem noch nicht abgeschlossenen Serviceauftrag zugeordnet ist, auch einem Entwurf
 
 ### NEU in v6.3.2: Objektadresse ohne Anlage, Pflichtfeld & neue Dokumentvorlagen
 
@@ -405,6 +411,15 @@ chmod -R 755 equipmentmanager
 -----
 
 ## Changelog
+
+### v6.3.3 (2026-12-18)
+
+> **Update-Hinweis:** Modulordner ersetzen – kein Aus- und Einschalten nötig – und auf den Geräten die PWA einmal online öffnen (Cache v85). Keine Datenbankänderung.
+
+- `Equipment::sqlDueMonth()` liefert den Fälligkeitsmonat im richtigen Jahr: diesen oder nächsten Monat (im Dezember also Januar des Folgejahres), im Januar den Dezember des Vorjahres, sonst den Wartungsmonat im selben Jahr; bei halbjährlichen Anlagen zählt der zweite Monat, wenn er dieser oder der nächste ist
+- `Equipment::sqlMaintenanceDone()`: erledigt = abgeschlossener Wartungsauftrag (Freigabedatum) oder Datum der letzten Wartung von einem Monat vor bis drei Monate nach dem Fälligkeitsmonat, mit echten Daten statt Jahr und Monat. Genutzt von Wartungsübersicht (Liste und Kachel „Erledigt“, die vorher nur Monat und Vormonat zählte), Startseiten-Kachel, Kalender (vorher: nur Aufträge, die genau im angezeigten Monat freigegeben wurden), Karte (vorher: irgendein Auftrag im Jahr) und PWA-API
+- PWA-Wartungsansicht: Status und „Fällig <Jahr>“ nach dem Fälligkeitsjahr aus der API (neues Feld `due_year`)
+- Offener Wartungsauftrag einheitlich `fk_statut IN (0, 1, 2)` (Entwurf, freigegeben, unterschrieben)
 
 ### v6.3.2 (2026-12-17)
 
@@ -1056,6 +1071,6 @@ GPL v3 oder höher
 
 -----
 
-**Current Version:** 6.3.2
+**Current Version:** 6.3.3
 **Released:** Dezember 2026
 **Compatibility:** Dolibarr 16.0+ (getestet mit 22.x bis 24.0)
