@@ -130,11 +130,12 @@ if ($resql) {
         $sql2 .= " (SELECT COUNT(*) FROM ".MAIN_DB_PREFIX."equipmentmanager_intervention_link il";
         $sql2 .= "  INNER JOIN ".MAIN_DB_PREFIX."fichinter f ON il.fk_intervention = f.rowid";
         $sql2 .= "  WHERE il.fk_equipment = t.rowid AND il.link_type = 'maintenance'";
-        $sql2 .= "  AND f.fk_statut >= 1 AND f.fk_statut < 3) as has_open_maintenance,";
-        $sql2 .= " (SELECT COUNT(*) FROM ".MAIN_DB_PREFIX."equipmentmanager_intervention_link il2";
-        $sql2 .= "  INNER JOIN ".MAIN_DB_PREFIX."fichinter f2 ON il2.fk_intervention = f2.rowid";
-        $sql2 .= "  WHERE il2.fk_equipment = t.rowid AND il2.link_type = 'maintenance'";
-        $sql2 .= "  AND f2.fk_statut = 3 AND YEAR(f2.date_valid) = ".(int)$year.") as is_completed";
+        $sql2 .= "  AND f.fk_statut IN (0, 1, 2)) as has_open_maintenance,";
+        // Done: same rule as the maintenance calendar, around the month shown; without a month filter
+        // around the maintenance month of each equipment in the year shown
+        $due_sql = (!$show_all && $month > 0) ? "DATE('".sprintf('%04d-%02d-01', $year, $month)."')"
+            : "DATE_ADD(DATE('".sprintf('%04d', $year)."-01-01'), INTERVAL t.maintenance_month - 1 MONTH)";
+        $sql2 .= " (CASE WHEN ".Equipment::sqlMaintenanceDone('t', $due_sql)." THEN 1 ELSE 0 END) as is_completed";
         $sql2 .= " FROM ".MAIN_DB_PREFIX."equipmentmanager_equipment as t";
         $sql2 .= " LEFT JOIN ".MAIN_DB_PREFIX."equipmentmanager_equipment_types as et ON t.equipment_type = et.code";
         $sql2 .= " WHERE t.status = 1";
