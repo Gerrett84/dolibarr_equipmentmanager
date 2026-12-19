@@ -670,6 +670,12 @@ class Equipment extends CommonObject
             return;
         }
         $done = true;
+        // Only when missing: CREATE TABLE commits an open transaction of the caller (implicit commit),
+        // even with IF NOT EXISTS
+        $res = $db->query("SHOW TABLES LIKE '".$db->escape(MAIN_DB_PREFIX."equipmentmanager_intervention_address")."'");
+        if ($res && $db->num_rows($res) > 0) {
+            return;
+        }
         $db->query("CREATE TABLE IF NOT EXISTS ".MAIN_DB_PREFIX."equipmentmanager_intervention_address ("
             ." fk_intervention integer NOT NULL PRIMARY KEY,"
             ." fk_address integer NOT NULL,"

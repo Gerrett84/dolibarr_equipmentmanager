@@ -334,3 +334,13 @@ function eqmManualFile()
     $dir = !empty($conf->equipmentmanager->dir_output) ? $conf->equipmentmanager->dir_output : DOL_DATA_ROOT.'/equipmentmanager';
     return $dir.'/manual/anleitung.pdf';
 }
+
+/**
+ * User guide for the office (menu Equipment > Anleitung), uploaded in the module setup (PDF)
+ *
+ * @return string Full path (the file may not exist)
+ */
+function eqmBackendManualFile()
+{
+    return dirname(eqmManualFile()).'/anleitung_backend.pdf';
+}

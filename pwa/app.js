@@ -3552,6 +3552,27 @@ class ServiceReportApp {
     }
 
     /**
+     * Section of the order info with a contact person: name, phone and mobile as tap-to-call links
+     */
+    renderContactSection(label, contact) {
+        const sec = document.createElement('div');
+        sec.className = 'info-collapse-section';
+        const lbl = document.createElement('div');
+        lbl.className = 'info-collapse-label';
+        lbl.textContent = label;
+        const val = document.createElement('div');
+        val.className = 'info-collapse-value';
+        let html = contact.name ? `<strong>${this.escapeHtml(contact.name)}</strong>` : '';
+        const tel = (number, icon, title) => `<a href="tel:${this.escapeHtml(number.replace(/\s/g, ''))}" class="address-link">${icon} ${this.escapeHtml(number)}</a> <span style="color:var(--text-muted);">${title}</span>`;
+        if (contact.phone) html += (html ? '<br>' : '') + tel(contact.phone, '📞', 'Telefon');
+        if (contact.mobile) html += (html ? '<br>' : '') + tel(contact.mobile, '📱', 'Mobil');
+        val.innerHTML = html || '—';
+        sec.appendChild(lbl);
+        sec.appendChild(val);
+        return sec;
+    }
+
+    /**
      * Generate a maps URL from address components
      * Opens in Apple Maps on iOS, Google Maps on Android/Desktop
      */
@@ -4689,14 +4710,18 @@ class ServiceReportApp {
         textWrap.appendChild(primaryLabel);
         if (addrPreview.textContent) textWrap.appendChild(addrPreview);
 
-        // Phone only in summary (email only in expanded body)
-        if (firstObj?.phone) {
+        // Phone only in summary (email only in expanded body): the on-site contact first
+        // (mobile preferred), else the phone of the Objektadresse
+        const onsite = intervention.contacts?.onsite;
+        const onsiteNumber = onsite ? (onsite.mobile || onsite.phone) : '';
+        const summaryNumber = onsiteNumber || firstObj?.phone || '';
+        if (summaryNumber) {
             const contactRow = document.createElement('div');
             contactRow.className = 'info-collapse-addr-preview';
             contactRow.style.marginTop = '2px';
             const telLink = document.createElement('a');
-            telLink.href = `tel:${firstObj.phone.replace(/\s/g, '')}`;
-            telLink.textContent = `📞 ${firstObj.phone}`;
+            telLink.href = `tel:${summaryNumber.replace(/\s/g, '')}`;
+            telLink.textContent = onsiteNumber ? `📞 ${onsite.name} · ${summaryNumber}` : `📞 ${summaryNumber}`;
             telLink.style.cssText = 'color:inherit;text-decoration:none;';
             telLink.addEventListener('click', e => e.stopPropagation());
             contactRow.appendChild(telLink);
@@ -4741,6 +4766,9 @@ class ServiceReportApp {
             sec.appendChild(val);
             body.appendChild(sec);
         }
+        if (intervention.contacts?.client) {
+            body.appendChild(this.renderContactSection('Ansprechpartner Auftraggeber', intervention.contacts.client));
+        }
 
         // Objektadresse(n)
         const objSec = document.createElement('div');
@@ -4779,6 +4807,9 @@ class ServiceReportApp {
             objSec.appendChild(val);
         }
         body.appendChild(objSec);
+        if (intervention.contacts?.onsite) {
+            body.appendChild(this.renderContactSection('Ansprechpartner vor Ort', intervention.contacts.onsite));
+        }
 
         // Termin
         const terminSec = document.createElement('div');

@@ -160,8 +160,20 @@ WorkDate=Work Date
 WorkDuration=Work Duration
 Notes=Notes
 ChecklistContinued=Continued
-PdfBlackTemplateDescription=Like the Dolibarr template "%s", but with black instead of dark blue text in the head and the totals, the object address in bold and without "From"/"To" and the recipient frame (matching service report, checklist and acceptance protocol)
-PdfBlueTemplateDescription=Like the Dolibarr template "%s" in its own dark blue text, but with the object address in bold and without "From"/"To" and the recipient frame (like service report, checklist and acceptance protocol)
+PdfBlackTemplateDescription=Like the Dolibarr template "%s", but with black instead of dark blue text in the head and the totals, the bold headings "Client" and "Object address" and without "From"/"To" and the recipient frame (matching service report, checklist and acceptance protocol)
+PdfBlueTemplateDescription=Like the Dolibarr template "%s" in its own dark blue text, but with the bold headings "Client" and "Object address" and without "From"/"To" and the recipient frame (like service report, checklist and acceptance protocol)
+PdfAddressClient=Client
+PdfFooterBank=Bank account in the footer
+PdfFooterBankHelp=Extra line below the footer of quotes, orders and invoices (templates of the module) and of service report, checklist, acceptance protocol and completion notice. Empty = no bank account.
+PdfFooterBankLabel=Bank account
+PdfInvoiceEpcQr=GiroCode on invoices
+PdfInvoiceEpcQrHelp=QR code for the transfer (EPC/GiroCode) with the amount due and the invoice number, right next to the bank account on the invoice (invoice templates of the module). The account comes from the invoice or from the default account for transfers (invoice setup). Leave the Dolibarr option "Show EPC QR code (GiroCode) on invoices" off, otherwise the code appears twice.
+PdfInvoiceEpcQrCaption=GiroCode: scan with your banking app
+PdfContactClient=Client contact:
+PdfContactOnsite=On-site contact:
+PdfContactPhone=Phone:
+PdfContactMobile=Mobile:
+TypeContact_fichinter_external_EQMONSITE=On-site contact
 MaterialAndParts=Material & Parts
 AddMaterial=Add Material
 NoMaterialAdded=No material added
@@ -376,6 +388,13 @@ PwaManualDeleted=Guide deleted.
 PwaManualDeleteConfirm=Really delete the guide? Technicians will no longer see it (copies already loaded stay on the devices).
 PwaManualUploadError=The file could not be saved.
 PwaManualNotPdf=Please choose a PDF file.
+ManualsTitle=User guides (PDF)
+BackendManual=User guide
+BackendManualSetup=User guide in the backend (PDF)
+BackendManualHelp=Shown in the Equipment menu under "User guide" to everyone using the module. The file stays on this server only (documents directory).
+BackendManualDeleteConfirm=Really delete the backend user guide? The menu entry then only shows a notice.
+BackendManualNone=No user guide has been uploaded yet.
+BackendManualUploadHere=Upload the user guide in the PDF settings
 
 # v6.3.0: Outlook calendar (Microsoft 365)
 OutlookCalendar=Outlook calendar

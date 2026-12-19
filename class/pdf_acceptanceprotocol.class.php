@@ -24,6 +24,8 @@ class pdf_acceptanceprotocol extends pdf_emletter
 
     /** Setup constant with a free text for the footer */
     const FREE_TEXT_CONST = 'EQUIPMENTMANAGER_ACCEPTANCE_PROTOCOL_FREE_TEXT';
+    /** Client and on-site contact below the head, like on the service report */
+    const SHOW_CONTACTS = true;
 
     /**
      * @param Translate $outputlangs Output language
