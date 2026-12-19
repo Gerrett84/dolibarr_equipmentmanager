@@ -531,6 +531,8 @@ class pdf_equipmentmanager extends ModelePDFFicheinter
     {
         if ($this->head === null) {
             $this->head = new EqmPdfHead($this->db);
+            // Client and on-site contact below the head
+            $this->head->showContacts = true;
         }
         // Date of the work; orders without a planned date show their release or creation date
         $date = !empty($object->dateo) ? $object->dateo : (!empty($object->datev) ? $object->datev : $object->datec);

@@ -236,7 +236,8 @@ class ActionsEquipmentManager
         // Now append Objektadresse
         $outputlangs->load("equipmentmanager@equipmentmanager");
 
-        $stringaddress .= "\n".$outputlangs->transnoentities("ObjectAddress").":\n";
+        dol_include_once('/equipmentmanager/class/pdf_blacktext.class.php');
+        $stringaddress .= "\n".EqmPdfBlackText::addressHeading($outputlangs, 'ObjectAddress')."\n";
 
         // Name
         if ($addrCompany->name) {
