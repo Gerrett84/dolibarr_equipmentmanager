@@ -228,3 +228,9 @@ WHERE e.fk_address > 0
 -- InterventionDetail::ensureSchema(), so existing installs need no module restart.
 ALTER TABLE llx_equipmentmanager_intervention_detail
 ADD COLUMN IF NOT EXISTS completion_notice TINYINT(1) NOT NULL DEFAULT 0 AFTER acceptance_note;
+
+-- v6.3.4: Contact role "Ansprechpartner vor Ort" for service orders. Shown with phone numbers on the
+-- service report, the acceptance protocol and in the PWA; also usable as default role on the contacts
+-- of an Objektadresse (contact card, field "Roles"). See EqmOrderContacts.
+INSERT IGNORE INTO llx_c_type_contact (element, source, code, libelle, active, module, position)
+VALUES ('fichinter', 'external', 'EQMONSITE', 'Ansprechpartner vor Ort', 1, NULL, 60);

@@ -556,6 +556,24 @@ class modEquipmentManager extends DolibarrModules
             'user' => 2,
         );
 
+        // Anleitung für das Büro (PDF, in den PDF-Einstellungen hochgeladen, nur auf diesem Server)
+        $r++;
+        $this->menu[$r] = array(
+            'fk_menu' => 'fk_mainmenu=equipmentmanager',
+            'type' => 'left',
+            'titre' => 'BackendManual',
+            'prefix' => '<span class="fa fa-book fa-fw paddingright pictofixedwidth"></span>',
+            'mainmenu' => 'equipmentmanager',
+            'leftmenu' => 'equipmentmanager_manual',
+            'url' => '/equipmentmanager/manual.php',
+            'langs' => 'equipmentmanager@equipmentmanager',
+            'position' => 1000 + $r,
+            'enabled' => '1',
+            'perms' => '$user->admin || $user->hasRight(\'ficheinter\', \'lire\') || $user->hasRight(\'equipmentmanager\', \'equipment\', \'read\')',
+            'target' => '_blank',
+            'user' => 2,
+        );
+
         // Tabs
         $this->tabs = array(
             // Equipment tab auf Intervention
@@ -619,6 +637,10 @@ class modEquipmentManager extends DolibarrModules
         // "Objektadresse" field on quotes, orders and invoices
         dol_include_once('/equipmentmanager/class/equipment.class.php');
         Equipment::ensureDocumentAddressFields($db);
+
+        // Contact role "Ansprechpartner vor Ort" for service orders (service report, PWA)
+        dol_include_once('/equipmentmanager/class/ordercontacts.class.php');
+        EqmOrderContacts::ensureOnsiteRole($db);
 
         $this->_init(array(), $options);
 

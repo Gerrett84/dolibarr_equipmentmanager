@@ -37,6 +37,9 @@ class EqmPdfHead
     /** @var float Body start on following pages, known after the first draw() */
     public $followingTop = 42;
 
+    /** @var bool Lines with the contact persons between head and body (first page) */
+    public $showContacts = false;
+
     /**
      * @param DoliDB $db Database handler
      */
@@ -219,6 +222,9 @@ class EqmPdfHead
 
         $framesTop = $addressTop + $top_shift;
         $hautcadre = getDolGlobalString('MAIN_PDF_USE_ISO_LOCATION') ? 38 : 40;
+        // The grey sender box keeps this height (as on quotes, orders and invoices); only the
+        // body moves down when the customer address with the Objektadresse is longer
+        $boxHeight = $hautcadre;
 
         // Recipient: the client of the order (Auftraggeber) followed by the Objektadresse,
         // like on quotes, orders and invoices (ActionsEquipmentmanager::pdf_build_address)
@@ -228,6 +234,8 @@ class EqmPdfHead
         }
         $carac_client_name = '';
         $carac_client = '';
+        $clientHeading = EqmPdfBlackText::addressHeading($outputlangs, 'PdfAddressClient');
+        $objectHeading = EqmPdfBlackText::addressHeading($outputlangs, 'ObjectAddress');
         if (empty($fichinter->thirdparty) && $fichinter->socid > 0) {
             $fichinter->fetch_thirdparty();
         }
@@ -236,14 +244,14 @@ class EqmPdfHead
             $carac_client = pdf_build_address($outputlangs, $this->emetteur, $fichinter->thirdparty, '', 0, 'target', $fichinter);
             $objectAddress = $this->objectAddressText($fichinter->id, $outputlangs);
             if ($objectAddress !== '') {
-                $carac_client = rtrim($carac_client)."\n\n".$outputlangs->transnoentities("ObjectAddress").":\n".$objectAddress;
+                $carac_client = rtrim($carac_client)."\n\n".$objectHeading."\n".$objectAddress;
             }
 
             // Both frames grow when the addresses do not fit
-            $pdf->SetFont('', 'B', $default_font_size);
-            $needed = 3 + $pdf->getStringHeight($recWidth - 2, $carac_client_name);
+            $pdf->SetFont('', 'B', $default_font_size - 1);
+            $needed = 3 + $pdf->getStringHeight($recWidth - 2, $clientHeading);
             $pdf->SetFont('', '', $default_font_size - 1);
-            $needed += $pdf->getStringHeight($recWidth - 2, $carac_client) + 2;
+            $needed += $pdf->getStringHeight($recWidth - 2, $carac_client_name) + $pdf->getStringHeight($recWidth - 2, $carac_client) + 2;
             $hautcadre = max($hautcadre, ceil($needed));
         }
 
@@ -262,7 +270,7 @@ class EqmPdfHead
         $pdf->SetTextColor(0, 0, 0);
         if (!getDolGlobalString('MAIN_PDF_NO_SENDER_FRAME')) {
             $pdf->SetFillColor(230, 230, 230);
-            $pdf->RoundedRect($posx, $posy, $widthrecbox, $hautcadre, $this->corner_radius, '1234', 'F');
+            $pdf->RoundedRect($posx, $posy, $widthrecbox, $boxHeight, $this->corner_radius, '1234', 'F');
             $pdf->SetTextColor(...$color);
         }
         if (!getDolGlobalString('MAIN_PDF_HIDE_SENDER_NAME')) {
@@ -285,20 +293,75 @@ class EqmPdfHead
 
             $pdf->SetTextColor(0, 0, 0);
             $pdf->SetDrawColor(128, 128, 128);
+            // Bold headings "Auftraggeber" and "Objektadresse", everything else in normal text, like on
+            // quotes, orders and invoices with the templates of the module
             $pdf->SetXY($posx + 2, $posy + 3);
-            $pdf->SetFont('', 'B', $default_font_size);
-            $pdf->MultiCell($recWidth - 2, 2, $carac_client_name, 0, 'L');
-            $posy = $pdf->getY();
+            $pdf->SetFont('', 'B', $default_font_size - 1);
+            $pdf->MultiCell($recWidth - 2, 4, $clientHeading, 0, 'L');
             $pdf->SetFont('', '', $default_font_size - 1);
+            $pdf->SetX($posx + 2);
+            $pdf->MultiCell($recWidth - 2, 4, $carac_client_name, 0, 'L');
+            $posy = $pdf->getY();
             $pdf->SetXY($posx + 2, $posy);
-            // "Objektadresse:" in bold, like on quotes, orders and invoices with the templates of the module
-            EqmPdfBlackText::multiCellBoldLine($pdf, $recWidth - 2, 4, $carac_client, $outputlangs->transnoentities('ObjectAddress').':', 'L');
+            EqmPdfBlackText::multiCellBoldLine($pdf, $recWidth - 2, 4, $carac_client, $objectHeading, 'L');
         }
 
         $pdf->SetTextColor(0, 0, 0);
 
         // Body starts below the frames (core: 90 mm)
-        return max(90 + $top_shift, $framesTop + $hautcadre + 8);
+        $bodyTop = max(90 + $top_shift, $framesTop + $hautcadre + 8);
+        if ($this->showContacts && !empty($fichinter->id)) {
+            $bodyTop = $this->drawContacts($pdf, $fichinter, $outputlangs, $bodyTop, $default_font_size);
+        }
+
+        return $bodyTop;
+    }
+
+    /**
+     * Lines across the page between head and body: "Ansprechpartner Auftraggeber" and
+     * "Ansprechpartner vor Ort" with name and phone numbers (EqmOrderContacts), each only if known
+     *
+     * @param TCPDF     $pdf               PDF
+     * @param Fichinter $fichinter         Service order
+     * @param Translate $outputlangs       Output language
+     * @param float     $bodyTop           Body start without the lines
+     * @param int       $default_font_size Font size
+     * @return float Body start below the lines
+     */
+    protected function drawContacts($pdf, $fichinter, $outputlangs, $bodyTop, $default_font_size)
+    {
+        dol_include_once('/equipmentmanager/class/ordercontacts.class.php');
+        $outputlangs->load('equipmentmanager@equipmentmanager');
+        $contacts = EqmOrderContacts::forServiceOrder($this->db, $fichinter->id);
+        $rows = array();
+        if ($contacts['client']) {
+            $rows[] = array($outputlangs->transnoentities('PdfContactClient'), EqmOrderContacts::documentLine($contacts['client'], $outputlangs));
+        }
+        if ($contacts['onsite']) {
+            $rows[] = array($outputlangs->transnoentities('PdfContactOnsite'), EqmOrderContacts::documentLine($contacts['onsite'], $outputlangs));
+        }
+        if (empty($rows)) {
+            return $bodyTop;
+        }
+
+        $pdf->SetTextColor(0, 0, 0);
+        $pdf->SetFont('', 'B', $default_font_size - 1);
+        $labelWidth = 0;
+        foreach ($rows as $row) {
+            $labelWidth = max($labelWidth, $pdf->GetStringWidth($row[0]) + 2);
+        }
+        $textWidth = $this->page_largeur - $this->marge_gauche - $this->marge_droite - $labelWidth;
+        $y = $bodyTop - 4;
+        foreach ($rows as $row) {
+            $pdf->SetXY($this->marge_gauche, $y);
+            $pdf->SetFont('', 'B', $default_font_size - 1);
+            $pdf->Cell($labelWidth, 4, $outputlangs->convToOutputCharset($row[0]), 0, 0, 'L');
+            $pdf->SetFont('', '', $default_font_size - 1);
+            $pdf->MultiCell($textWidth, 4, $outputlangs->convToOutputCharset($row[1]), 0, 'L');
+            $y = max($y + 4.5, $pdf->GetY() + 0.5);
+        }
+
+        return $y + 3.5;
     }
 
     /**

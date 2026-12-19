@@ -11,7 +11,8 @@
  * Stand-in for the TCPDF object while a core template draws its head or totals: every call goes
  * to the real PDF, except that
  * - the dark blue text colour of the core templates (0, 0, 60) becomes black (if wanted),
- * - the "Objektadresse:" line of the recipient address (added by the module) is printed bold,
+ * - the recipient address gets the bold heading "Auftraggeber" with the name below it in normal
+ *   text, and the "Objektadresse" heading (added by the module) is printed bold,
  * - "Von"/"An" above the addresses and the frame around the recipient address are left out
  *   (the documents go out by e-mail, not in window envelopes),
  * like on the documents of the module. Used by the "black" and "blue" variants of the quote,
@@ -20,6 +21,9 @@
  */
 class EqmPdfBlackText
 {
+    /** Text after the bold headings of the address block ("Auftraggeber", "Objektadresse") */
+    const HEADING_SUFFIX = '';
+
     /** @var TCPDF Real PDF */
     private $pdf;
     /** @var string Line printed bold in multi-line texts ('' = none) */
@@ -34,6 +38,16 @@ class EqmPdfBlackText
     private $afterRecipientLabel = false;
     /** @var float Lowest point of the customer address with the Objektadresse (mm, 0 = none) */
     private $addressBottom = 0.0;
+    /** @var string Bold heading above the recipient name ('' = name stays as in the core) */
+    private $clientHeading = '';
+    /** @var bool The recipient frame was just left out: the next text is the recipient name */
+    private $recipientNameNext = false;
+    /** @var bool The recipient name was just drawn: the next text is the rest of the address */
+    private $recipientInfoNext = false;
+    /** @var string Text whose position is remembered ('' = none) */
+    private $watchText = '';
+    /** @var float|null Top of the first MultiCell with that text (mm, null = not printed) */
+    private $watchedY = null;
 
     /**
      * @param TCPDF  $pdf       Real PDF
@@ -48,8 +62,21 @@ class EqmPdfBlackText
     }
 
     /**
+     * Heading of the address block, e.g. "Objektadresse" (same text on all documents)
+     *
+     * @param Translate $outputlangs Output language
+     * @param string    $key         Translation key
+     * @return string
+     */
+    public static function addressHeading($outputlangs, $key)
+    {
+        return $outputlangs->transnoentities($key).self::HEADING_SUFFIX;
+    }
+
+    /**
      * Address block of the head like on the documents of the module: no "Von"/"An" above the
-     * addresses and no frame around the recipient address (the grey sender box stays)
+     * addresses, no frame around the recipient address (the grey sender box stays) and the bold
+     * heading "Auftraggeber" above the recipient name, which is printed in normal text
      *
      * @param Translate $outputlangs Output language
      * @return void
@@ -59,6 +86,28 @@ class EqmPdfBlackText
         $outputlangs->load('bills');
         $this->recipientLabel = $outputlangs->transnoentities('BillTo');
         $this->dropLabels = array($outputlangs->transnoentities('BillFrom'), $this->recipientLabel);
+        $outputlangs->load('equipmentmanager@equipmentmanager');
+        $this->clientHeading = self::addressHeading($outputlangs, 'PdfAddressClient');
+    }
+
+    /**
+     * Remember where a text is printed, e.g. the title of the bank block of an invoice
+     *
+     * @param string $text Exact text of the MultiCell
+     * @return void
+     */
+    public function watchText($text)
+    {
+        $this->watchText = (string) $text;
+        $this->watchedY = null;
+    }
+
+    /**
+     * @return float|null Top of the watched text (mm), null when it was not printed
+     */
+    public function watchedY()
+    {
+        return $this->watchedY;
     }
 
     /**
@@ -95,20 +144,44 @@ class EqmPdfBlackText
         $recipientFrame = $this->afterRecipientLabel && ($args[6] ?? '') === 'D';
         $this->afterRecipientLabel = false;
         if ($recipientFrame) {
+            // Core: the recipient name follows right after the frame
+            $this->recipientNameNext = true;
             return null;
         }
         return $this->pdf->RoundedRect(...$args);
     }
 
     /**
-     * TCPDF::MultiCell, with the bold line of an address in bold and without "Von"/"An"
+     * TCPDF::MultiCell, with the bold line of an address in bold, the heading "Auftraggeber" above
+     * the recipient name and without "Von"/"An"
      *
      * @return mixed
      */
     public function MultiCell($w, $h, $txt, $border = 0, $align = 'J', $fill = false, $ln = 1, $x = '', $y = '', $reseth = true, $stretch = 0, $ishtml = false, $autopadding = true, $maxh = 0, $valign = 'T', $fitcell = false)
     {
         $this->afterRecipientLabel = ($this->recipientLabel !== '' && $txt === $this->recipientLabel);
+        if ($this->watchText !== '' && $this->watchedY === null && $txt === $this->watchText) {
+            $this->watchedY = (float) $this->pdf->GetY();
+        }
         if (!empty($this->dropLabels) && in_array($txt, $this->dropLabels, true)) {
+            return 1;
+        }
+        $isName = $this->recipientNameNext;
+        $isInfo = $this->recipientInfoNext;
+        $this->recipientNameNext = $this->recipientInfoNext = false;
+        if ($isName && $this->clientHeading !== '' && !$ishtml && empty($border) && !$fill && $ln == 1 && $x === '' && $y === '') {
+            // Bold heading, then the name in normal text, both in the size of the address below
+            $left = $this->pdf->GetX();
+            $family = $this->pdf->getFontFamily();
+            $style = $this->pdf->getFontStyle();
+            $size = $this->pdf->getFontSizePt();
+            $this->pdf->SetFont($family, 'B', $size - 1);
+            $this->pdf->MultiCell($w, 4, $this->clientHeading, 0, $align);
+            $this->pdf->SetFont($family, '', $size - 1);
+            $this->pdf->SetX($left);
+            $this->pdf->MultiCell($w, 4, $txt, 0, $align);
+            $this->pdf->SetFont($family, $style, $size);
+            $this->recipientInfoNext = true;
             return 1;
         }
         if ($this->boldLine !== '' && !$ishtml && empty($border) && !$fill && $ln == 1 && $x === '' && $y === '' && empty($maxh)
@@ -117,7 +190,12 @@ class EqmPdfBlackText
             $this->addressBottom = max($this->addressBottom, (float) $this->pdf->GetY());
             return 1;
         }
-        return $this->pdf->MultiCell($w, $h, $txt, $border, $align, $fill, $ln, $x, $y, $reseth, $stretch, $ishtml, $autopadding, $maxh, $valign, $fitcell);
+        $result = $this->pdf->MultiCell($w, $h, $txt, $border, $align, $fill, $ln, $x, $y, $reseth, $stretch, $ishtml, $autopadding, $maxh, $valign, $fitcell);
+        if ($isInfo) {
+            // Address without Objektadresse: one line longer than in the core because of the heading
+            $this->addressBottom = max($this->addressBottom, (float) $this->pdf->GetY());
+        }
+        return $result;
     }
 
     /**
