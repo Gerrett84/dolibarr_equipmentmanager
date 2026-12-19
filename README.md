@@ -1,6 +1,6 @@
 # Dolibarr Equipment Manager
 
-**Version 6.3.3** | Professionelle Anlagenverwaltung mit PWA, Checklisten & Wartungsplanung
+**Version 6.3.4** | Professionelle Anlagenverwaltung mit PWA, Checklisten & Wartungsplanung
 
 [![Dolibarr](https://img.shields.io/badge/Dolibarr-16.0%2B-blue.svg)](https://www.dolibarr.org)
 [![License](https://img.shields.io/badge/license-GPL--3.0-green.svg)](LICENSE)
@@ -11,6 +11,14 @@
 -----
 
 ## Features
+
+### NEU in v6.3.4: Ansprechpartner, Bankverbindung, GiroCode & Anleitung im Backend
+
+- **Ansprechpartner auf Servicebericht, Abnahmeprotokoll und in der PWA** – zwischen Kopf und Beschreibung stehen „Ansprechpartner Auftraggeber“ und „Ansprechpartner vor Ort“ mit Telefon und Mobilnummer; die PWA zeigt beide im Infokasten der Auftragsseite mit Anruf-Links, zugeklappt steht dort schon die Nummer des Ansprechpartners vor Ort. Auftraggeber = Kontakt mit der Rolle „Kundenkontakt“ am Serviceauftrag, sonst am verknüpften Auftrag oder Angebot. Vor Ort = Kontakt mit der neuen Rolle „Ansprechpartner vor Ort“ am Serviceauftrag, sonst der Kontakt der Objektadresse mit dieser Standardrolle, sonst ihr einziger Kontakt. Gepflegt wird alles in den Dolibarr-Reitern „Kontakte/Adressen“
+- **Kopf ohne Doppelpunkt** – über den Adressen stehen fett „Auftraggeber“ und „Objektadresse“, der Kundenname ist nicht mehr fett
+- **Bankverbindung in der Fußzeile** – wählbares Bankkonto als vierte Fußzeile (Bank, IBAN in Vierergruppen, BIC) auf allen Dokumenten des Moduls und den Vorlagen `_black`/`_blue`
+- **GiroCode auf Rechnungen** – neben dem Zahlungsblock ein EPC-QR-Code zum Scannen mit der Banking-App (Empfänger, IBAN, Betrag, Rechnungsnummer), solange noch etwas offen ist
+- **Backend-Anleitung in Dolibarr** – neuer Menüpunkt **EQ → Anleitung** öffnet die hinterlegte PDF in einem neuen Tab; hochgeladen wird sie neben der PWA-Anleitung unter *Moduleinstellungen → PDF & Design → Anleitungen (PDF)*
 
 ### NEU in v6.3.3: Wartungsstatus am Jahreswechsel & einheitliches „Erledigt“
 
@@ -411,6 +419,18 @@ chmod -R 755 equipmentmanager
 -----
 
 ## Changelog
+
+### v6.3.4 (2026-12-19)
+
+> **Update-Hinweis:** Modulordner ersetzen und auf den Geräten die PWA einmal online öffnen (Cache v86). Für den neuen Menüpunkt **EQ → Anleitung** und die Kontaktrolle **„Ansprechpartner vor Ort“** das Modul einmal aus- und wieder einschalten. Ohne das funktionieren Fußzeile, GiroCode und Ansprechpartner trotzdem; der Ansprechpartner vor Ort kommt dann nur aus dem einzigen Kontakt der Objektadresse. Bankzeile und GiroCode unter *Moduleinstellungen → PDF & Design* einschalten. Für den Zahlungsblock auf Rechnungen in *Einstellungen → Module → Rechnungen* das Standard-Bankkonto wählen; die Dolibarr-eigene Option für den EPC-QR-Code bleibt aus, sonst erscheint er doppelt.
+
+- `EqmOrderContacts` (neu): `forServiceOrder()` liefert Auftraggeber- und Vor-Ort-Kontakt (dieselbe Person nur einmal, als Vor-Ort-Kontakt); nur aktive Kontakte. Rolle `EQMONSITE` (`c_type_contact`, fichinter/external) per `ensureOnsiteRole()` in `init()` und `llx_equipmentmanager_update.sql`
+- `EqmPdfHead::drawContacts()` zeichnet die Zeilen unter dem Kopf (Servicebericht, Abnahmeprotokoll; nicht die Fertigstellungsmitteilung)
+- API: Serviceauftragsliste mit Feld `contacts` (`client`/`onsite`: Name, Telefon, Mobil)
+- `EqmPdfFooter::bankLine()`/`drawBankLine()` (Konstante `EQUIPMENTMANAGER_PDF_FOOTER_BANK` = Bankkonto-ID; geschlossene Konten und Konten ohne IBAN werden übergangen)
+- `pdf_sponge_black::drawInfoTable()`: GiroCode aus `buildEPCQrCodeString()` (IBAN/BIC ohne Leerzeichen) rechts neben „Zahlung per Überweisung“, Konstante `EQUIPMENTMANAGER_PDF_EPC_QR`
+- `manual.php` + `eqmBackendManualFile()`: Ablage `documents/equipmentmanager/manual/anleitung_backend.pdf` (nicht im Repository); Menüeintrag mit Leserecht Serviceaufträge oder Anlagen
+- `Equipment::ensureInterventionAddressTable()` prüft zuerst per `SHOW TABLES`: das `CREATE TABLE IF NOT EXISTS` beendete offene Transaktionen
 
 ### v6.3.3 (2026-12-18)
 
@@ -1071,6 +1091,6 @@ GPL v3 oder höher
 
 -----
 
-**Current Version:** 6.3.3
+**Current Version:** 6.3.4
 **Released:** Dezember 2026
 **Compatibility:** Dolibarr 16.0+ (getestet mit 22.x bis 24.0)
