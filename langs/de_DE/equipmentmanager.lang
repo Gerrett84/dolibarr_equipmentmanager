@@ -589,8 +589,20 @@ NotApplicable=Nicht vorhanden
 # Checklist UI
 CheckPoint=Prüfpunkt
 ChecklistContinued=Fortsetzung
-PdfBlackTemplateDescription=Wie „%s“ von Dolibarr, aber mit schwarzer statt dunkelblauer Schrift im Kopf und bei den Summen, „Objektadresse:“ fett und ohne „Von“/„An“ und Empfängerrahmen (passend zu Servicebericht, Checkliste und Abnahmeprotokoll)
-PdfBlueTemplateDescription=Wie „%s“ von Dolibarr in der eigenen dunkelblauen Schrift, aber mit „Objektadresse:“ fett und ohne „Von“/„An“ und Empfängerrahmen (wie Servicebericht, Checkliste und Abnahmeprotokoll)
+PdfBlackTemplateDescription=Wie „%s“ von Dolibarr, aber mit schwarzer statt dunkelblauer Schrift im Kopf und bei den Summen, „Auftraggeber“ und „Objektadresse“ als fette Überschriften und ohne „Von“/„An“ und Empfängerrahmen (passend zu Servicebericht, Checkliste und Abnahmeprotokoll)
+PdfBlueTemplateDescription=Wie „%s“ von Dolibarr in der eigenen dunkelblauen Schrift, aber mit „Auftraggeber“ und „Objektadresse“ als fette Überschriften und ohne „Von“/„An“ und Empfängerrahmen (wie Servicebericht, Checkliste und Abnahmeprotokoll)
+PdfAddressClient=Auftraggeber
+PdfFooterBank=Bankverbindung in der Fußzeile
+PdfFooterBankHelp=Zusätzliche Zeile unter der Fußzeile von Angeboten, Aufträgen und Rechnungen (Vorlagen des Moduls) sowie von Servicebericht, Checkliste, Abnahmeprotokoll und Fertigstellungsmitteilung. Leer = keine Bankverbindung.
+PdfFooterBankLabel=Bankverbindung
+PdfInvoiceEpcQr=GiroCode auf Rechnungen
+PdfInvoiceEpcQrHelp=QR-Code für die Überweisung (EPC/GiroCode) mit offenem Betrag und Rechnungsnummer, rechts neben der Bankverbindung der Rechnung (Rechnungsvorlagen des Moduls). Das Konto kommt aus der Rechnung oder aus dem Standardkonto für Überweisungen (Einstellungen der Rechnungen). Die Dolibarr-Option „EPC-QR-Code (GiroCode) auf Rechnungen anzeigen“ bleibt dafür aus, sonst steht der Code zweimal auf der Rechnung.
+PdfInvoiceEpcQrCaption=GiroCode: mit der Banking-App scannen
+PdfContactClient=Ansprechpartner Auftraggeber:
+PdfContactOnsite=Ansprechpartner vor Ort:
+PdfContactPhone=Tel.:
+PdfContactMobile=Mobil:
+TypeContact_fichinter_external_EQMONSITE=Ansprechpartner vor Ort
 Result=Ergebnis
 DefectPhoto=Mangel-Foto
 DefectMaterials=Material für Mängelbeseitigung
@@ -927,6 +939,13 @@ PwaManualDeleted=Anleitung gelöscht.
 PwaManualDeleteConfirm=Anleitung wirklich löschen? Techniker sehen sie dann nicht mehr (bereits geladene Kopien bleiben auf den Geräten).
 PwaManualUploadError=Die Datei konnte nicht gespeichert werden.
 PwaManualNotPdf=Bitte eine PDF-Datei auswählen.
+ManualsTitle=Anleitungen (PDF)
+BackendManual=Anleitung
+BackendManualSetup=Anleitung im Backend (PDF)
+BackendManualHelp=Erscheint im Menü Equipment unter „Anleitung“ für alle, die das Modul nutzen. Die Datei bleibt nur auf diesem Server (Dokumentenverzeichnis).
+BackendManualDeleteConfirm=Anleitung für das Backend wirklich löschen? Der Menüpunkt „Anleitung“ zeigt dann nur einen Hinweis.
+BackendManualNone=Es ist noch keine Anleitung hinterlegt.
+BackendManualUploadHere=Anleitung in den PDF-Einstellungen hochladen
 
 # v6.3.0: Outlook calendar (Microsoft 365)
 OutlookCalendar=Outlook-Kalender

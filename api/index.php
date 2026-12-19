@@ -415,7 +415,9 @@ function handleInterventions($method, $parts, $input) {
                 'zip' => $obj->zip,
                 'town' => $obj->town
             ],
-            'object_addresses' => $objectAddresses
+            'object_addresses' => $objectAddresses,
+            // Client and on-site contact with phone numbers (EqmOrderContacts), {} if none
+            'contacts' => getInterventionContacts($obj->rowid)
         ];
     }
 
@@ -1557,6 +1559,24 @@ function getInterventionObjectAddresses($intervention_id) {
     }
 
     return $addresses;
+}
+
+/**
+ * Client contact ("Ansprechpartner Auftraggeber") and on-site contact ("Ansprechpartner vor Ort")
+ * of a service order, each with name, phone and mobile; keys only for the contacts found
+ */
+function getInterventionContacts($intervention_id) {
+    global $db, $langs;
+
+    dol_include_once('/equipmentmanager/class/ordercontacts.class.php');
+    $contacts = EqmOrderContacts::forServiceOrder($db, (int) $intervention_id);
+    $result = [];
+    foreach (['client', 'onsite'] as $key) {
+        if ($contacts[$key]) {
+            $result[$key] = EqmOrderContacts::summary($contacts[$key], $langs);
+        }
+    }
+    return (object) $result;
 }
 
 /**

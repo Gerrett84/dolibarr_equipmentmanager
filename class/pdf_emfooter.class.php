@@ -18,6 +18,9 @@ require_once DOL_DOCUMENT_ROOT.'/core/lib/pdf.lib.php';
 
 class EqmPdfFooter
 {
+    /** Setting: bank account printed as an extra line below the footer (rowid, 0 = none) */
+    const BANK_CONST = 'EQUIPMENTMANAGER_PDF_FOOTER_BANK';
+
     /** Space between the content and the top of the footer, in mm */
     const GAP = 4;
 
@@ -91,7 +94,7 @@ class EqmPdfFooter
         }
         $dims = $pdf->getPageDimensions();
 
-        return pdf_pagefoot(
+        $height = pdf_pagefoot(
             $pdf,
             $outputlangs,
             $freeTextConst,
@@ -104,5 +107,79 @@ class EqmPdfFooter
             0,
             $dims['wk']
         );
+        self::drawBankLine($pdf, $outputlangs);
+
+        return $height;
+    }
+
+    /**
+     * Footer line with the bank account of the setting, e.g.
+     * "Bankverbindung: Deutsche Kreditbank AG - IBAN: DE49 1203 ... - BIC: BYLADEM1001"
+     *
+     * @param Translate $outputlangs Output language
+     * @return string Empty when no (open) bank account with an IBAN is set
+     */
+    public static function bankLine($outputlangs)
+    {
+        global $db;
+        static $cache = array();
+
+        $id = getDolGlobalInt(self::BANK_CONST);
+        if ($id <= 0) {
+            return '';
+        }
+        if (!isset($cache[$id])) {
+            require_once DOL_DOCUMENT_ROOT.'/compta/bank/class/account.class.php';
+            $cache[$id] = '';
+            $account = new Account($db);
+            $iban = '';
+            if ($account->fetch($id) > 0 && empty($account->clos)) {
+                $iban = strtoupper(preg_replace('/\s+/', '', (string) $account->iban));
+            }
+            if ($iban !== '') {
+                $parts = array();
+                $name = trim((string) (!empty($account->bank) ? $account->bank : $account->label));
+                if ($name !== '') {
+                    $parts[] = $name;
+                }
+                $parts[] = 'IBAN: '.trim(chunk_split($iban, 4, ' '));
+                if (trim((string) $account->bic) !== '') {
+                    $parts[] = 'BIC: '.strtoupper(trim((string) $account->bic));
+                }
+                $cache[$id] = implode(' - ', $parts);
+            }
+        }
+        if ($cache[$id] === '') {
+            return '';
+        }
+        $outputlangs->load('equipmentmanager@equipmentmanager');
+
+        return $outputlangs->transnoentities('PdfFooterBankLabel').': '.$cache[$id];
+    }
+
+    /**
+     * Bank account line right below the lines of the core footer (setting BANK_CONST). The core
+     * prints the page number last, on its last line, so the current position is the bottom of
+     * that line.
+     *
+     * @param TCPDF     $pdf         PDF, right after pdf_pagefoot()
+     * @param Translate $outputlangs Output language
+     * @return void
+     */
+    public static function drawBankLine($pdf, $outputlangs)
+    {
+        $line = self::bankLine($outputlangs);
+        if ($line === '' || getDolGlobalInt('PDF_FOOTER_HIDDEN')) {
+            return;
+        }
+        $dims = $pdf->getPageDimensions();
+        $y = $pdf->GetY();
+        $autoBreak = $pdf->getAutoPageBreak();
+        $breakMargin = $pdf->getBreakMargin();
+        $pdf->SetAutoPageBreak(false, 0);
+        $pdf->SetFont('', '', 7);
+        $pdf->SetXY($dims['lm'], $y);
+        $pdf->MultiCell($dims['wk'] - $dims['rm'] - $dims['lm'], 2, $line, 0, 'C', false);
+        $pdf->SetAutoPageBreak($autoBreak, $breakMargin);
     }
 }

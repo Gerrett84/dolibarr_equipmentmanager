@@ -101,7 +101,9 @@ if ($action == 'save_pwa_app_name') {
 if ($action == 'upload_manual' || $action == 'delete_manual') {
     require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
     dol_include_once('/equipmentmanager/lib/pwa_access.lib.php');
-    $manualFile = eqmManualFile();
+    // Guide of the PWA or of the backend (menu Equipment > Anleitung)
+    $isBackendManual = (GETPOST('which', 'aZ09') === 'backend');
+    $manualFile = $isBackendManual ? eqmBackendManualFile() : eqmManualFile();
 
     if ($action == 'delete_manual') {
         if (is_file($manualFile) && dol_delete_file($manualFile, 0, 0, 0, null, false, 0)) {
@@ -153,6 +155,27 @@ if ($action == 'save_pdf_color') {
         dolibarr_set_const($db, 'EQUIPMENTMANAGER_PDF_COLOR', $pdfColor, 'chaine', 0, '', $conf->entity);
         setEventMessages($langs->trans("SetupSaved"), null, 'mesgs');
     }
+
+    header("Location: ".$_SERVER["PHP_SELF"]);
+    exit;
+}
+
+// Bank account printed below the footer of the PDFs (0 = none)
+if ($action == 'save_footer_bank') {
+    dol_include_once('/equipmentmanager/class/pdf_emfooter.class.php');
+    $bankId = GETPOSTISSET('reset_btn') ? 0 : GETPOSTINT('footer_bank');
+    if ($bankId > 0) {
+        dolibarr_set_const($db, EqmPdfFooter::BANK_CONST, $bankId, 'chaine', 0, '', $conf->entity);
+    } else {
+        dolibarr_del_const($db, EqmPdfFooter::BANK_CONST, $conf->entity);
+    }
+    // GiroCode next to the bank account of invoices (pdf_sponge_black::EPC_QR_CONST)
+    if (!GETPOSTISSET('reset_btn') && GETPOSTINT('invoice_epc_qr')) {
+        dolibarr_set_const($db, 'EQUIPMENTMANAGER_PDF_EPC_QR', 1, 'chaine', 0, '', $conf->entity);
+    } else {
+        dolibarr_del_const($db, 'EQUIPMENTMANAGER_PDF_EPC_QR', $conf->entity);
+    }
+    setEventMessages($langs->trans("SetupSaved"), null, 'mesgs');
 
     header("Location: ".$_SERVER["PHP_SELF"]);
     exit;
@@ -341,36 +364,44 @@ print '</div>';
 print '</form>';
 print '<br>';
 
-// PWA user guide (PDF) - shown to technicians in the PWA under Settings > App & Version
+// User guides (PDF): PWA (Settings > App & Version) and backend (menu Equipment > Anleitung).
+// Both stay on this server only (documents directory), they are not part of the module.
 dol_include_once('/equipmentmanager/lib/pwa_access.lib.php');
-$manualFile = eqmManualFile();
-print load_fiche_titre($langs->trans("PwaManual"), '', '');
-print '<form method="POST" action="'.$_SERVER["PHP_SELF"].'" enctype="multipart/form-data">';
-print '<input type="hidden" name="token" value="'.newToken().'">';
-print '<input type="hidden" name="action" value="upload_manual">';
+print load_fiche_titre($langs->trans("ManualsTitle"), '', '');
 print '<div class="div-table-responsive-no-min">';
 print '<table class="noborder centpercent">';
-print '<tr class="oddeven">';
-print '<td>'.$langs->trans("PwaManual").'</td>';
-print '<td>';
-if (is_file($manualFile)) {
-    print '<span class="fa fa-file-pdf paddingright"></span>'.$langs->trans("PwaManualCurrent", dol_print_size(filesize($manualFile)), dol_print_date(filemtime($manualFile), 'dayhour')).'<br>';
-} else {
-    print '<span class="opacitymedium">'.$langs->trans("PwaManualNone").'</span><br>';
+$manuals = array(
+    'pwa' => array(eqmManualFile(), 'PwaManual', 'PwaManualHelp', 'PwaManualDeleteConfirm'),
+    'backend' => array(eqmBackendManualFile(), 'BackendManualSetup', 'BackendManualHelp', 'BackendManualDeleteConfirm'),
+);
+foreach ($manuals as $which => $m) {
+    list($manualFile, $label, $help, $confirm) = $m;
+    print '<tr class="oddeven">';
+    print '<td>'.$langs->trans($label).'</td>';
+    print '<td>';
+    print '<form id="manual_'.$which.'" method="POST" action="'.$_SERVER["PHP_SELF"].'" enctype="multipart/form-data">';
+    print '<input type="hidden" name="token" value="'.newToken().'">';
+    print '<input type="hidden" name="action" value="upload_manual">';
+    print '<input type="hidden" name="which" value="'.$which.'">';
+    if (is_file($manualFile)) {
+        print '<span class="fa fa-file-pdf paddingright"></span>'.$langs->trans("PwaManualCurrent", dol_print_size(filesize($manualFile)), dol_print_date(filemtime($manualFile), 'dayhour')).'<br>';
+    } else {
+        print '<span class="opacitymedium">'.$langs->trans("PwaManualNone").'</span><br>';
+    }
+    print '<input type="file" name="manual_file" accept="application/pdf,.pdf" required>';
+    print ' <span class="opacitymedium">'.$langs->trans($help).'</span>';
+    print '</form>';
+    print '</td>';
+    print '<td class="right nowraponall">';
+    if (is_file($manualFile)) {
+        print '<a class="button button-cancel" style="margin-right:5px;" href="'.$_SERVER["PHP_SELF"].'?action=delete_manual&which='.$which.'&token='.newToken().'" onclick="return confirm(\''.dol_escape_js($langs->transnoentities($confirm)).'\');">'.$langs->trans("Delete").'</a>';
+    }
+    print '<input type="submit" form="manual_'.$which.'" class="button button-save" value="'.$langs->trans("Upload").'">';
+    print '</td>';
+    print '</tr>';
 }
-print '<input type="file" name="manual_file" accept="application/pdf,.pdf" required>';
-print ' <span class="opacitymedium">'.$langs->trans("PwaManualHelp").'</span>';
-print '</td>';
-print '<td class="right nowraponall">';
-if (is_file($manualFile)) {
-    print '<a class="button button-cancel" style="margin-right:5px;" href="'.$_SERVER["PHP_SELF"].'?action=delete_manual&token='.newToken().'" onclick="return confirm(\''.dol_escape_js($langs->transnoentities("PwaManualDeleteConfirm")).'\');">'.$langs->trans("Delete").'</a>';
-}
-print '<input type="submit" class="button button-save" value="'.$langs->trans("Upload").'">';
-print '</td>';
-print '</tr>';
 print '</table>';
 print '</div>';
-print '</form>';
 print '<br>';
 
 // PDF-only color override (optional - leave empty to use the brand color above for PDF too)
@@ -391,6 +422,39 @@ print '<td class="right nowraponall">';
 print '<input type="submit" name="reset_btn" value="'.$langs->trans("ResetToDefault").'" class="button button-cancel" formnovalidate style="margin-right:5px;">';
 print '<input type="submit" class="button button-save" value="'.$langs->trans("Save").'">';
 print '</td>';
+print '</tr>';
+print '</table>';
+print '</div>';
+print '</form>';
+print '<br>';
+
+// Bank account below the footer of the PDFs
+dol_include_once('/equipmentmanager/class/pdf_emfooter.class.php');
+print load_fiche_titre($langs->trans("PdfFooterBankLabel"), '', '');
+print '<form method="POST" action="'.$_SERVER["PHP_SELF"].'">';
+print '<input type="hidden" name="token" value="'.newToken().'">';
+print '<input type="hidden" name="action" value="save_footer_bank">';
+print '<div class="div-table-responsive-no-min">';
+print '<table class="noborder centpercent">';
+print '<tr class="oddeven">';
+print '<td>'.$langs->trans("PdfFooterBank").'</td>';
+print '<td>';
+print $form->select_comptes(getDolGlobalInt(EqmPdfFooter::BANK_CONST), 'footer_bank', 0, '', 1, '', 0, 'minwidth200', 1);
+print '<br><span class="opacitymedium">'.$langs->trans("PdfFooterBankHelp").'</span>';
+$bankLinePreview = EqmPdfFooter::bankLine($langs);
+if ($bankLinePreview !== '') {
+    print '<br><span class="small">'.dol_escape_htmltag($bankLinePreview).'</span>';
+}
+print '</td>';
+print '<td class="right nowraponall" rowspan="2">';
+print '<input type="submit" name="reset_btn" value="'.$langs->trans("ResetToDefault").'" class="button button-cancel" formnovalidate style="margin-right:5px;">';
+print '<input type="submit" class="button button-save" value="'.$langs->trans("Save").'">';
+print '</td>';
+print '</tr>';
+print '<tr class="oddeven">';
+print '<td>'.$langs->trans("PdfInvoiceEpcQr").'</td>';
+print '<td>'.$form->selectyesno('invoice_epc_qr', getDolGlobalInt('EQUIPMENTMANAGER_PDF_EPC_QR'), 1);
+print '<br><span class="opacitymedium">'.$langs->trans("PdfInvoiceEpcQrHelp").'</span></td>';
 print '</tr>';
 print '</table>';
 print '</div>';

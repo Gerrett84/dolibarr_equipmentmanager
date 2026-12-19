@@ -25,6 +25,8 @@ abstract class pdf_emletter
 {
     /** Setup constant with a free text for the footer (see pdf_pagefoot) */
     const FREE_TEXT_CONST = '';
+    /** Lines with the client and on-site contact below the head (EqmPdfHead::$showContacts) */
+    const SHOW_CONTACTS = false;
 
     /** @var DoliDB */
     public $db;
@@ -206,6 +208,7 @@ abstract class pdf_emletter
     {
         if ($this->head === null) {
             $this->head = new EqmPdfHead($this->db);
+            $this->head->showContacts = static::SHOW_CONTACTS;
         }
         $lines = EqmPdfHead::standardLines($this->db, $fichinter, $outputlangs, dol_now());
 
