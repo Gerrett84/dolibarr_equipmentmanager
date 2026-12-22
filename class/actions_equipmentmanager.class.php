@@ -40,6 +40,11 @@ class ActionsEquipmentManager
     public $leistungsdatum = '';
 
     /**
+     * @var string|null INVOICE_POINTOFTAX_DATE value while it is switched off for a PDF
+     */
+    private $pointoftaxOption = null;
+
+    /**
      * Constructor
      *
      * @param DoliDB $db Database handler
@@ -297,15 +302,35 @@ class ActionsEquipmentManager
     }
 
     /**
-     * Hook beforePDFCreation — calculates Leistungsdatum from linked intervention work dates.
-     * Stores result in $this->leistungsdatum to be consumed by pdf_getLinkedObjects.
-     * No extrafield or DB write — completely invisible to Dolibarr UI.
+     * Hook beforePDFCreation — determines the Leistungsdatum of an invoice.
+     * A date entered on the invoice (date_pointoftax, needs INVOICE_POINTOFTAX_DATE)
+     * wins; without it the work dates of the linked interventions are used.
+     * Stores the result in $this->leistungsdatum to be consumed by pdf_getLinkedObjects.
+     * No extrafield or DB write.
      */
     public function beforePDFCreation($parameters, &$object, &$action, $hookmanager)
     {
         global $langs;
 
+        // Never carry the value over to the next document (mass generation)
+        $this->leistungsdatum = '';
+
         if (get_class($object) !== 'Facture') {
+            return 0;
+        }
+
+        // The core template prints its own "Leistungsdatum" line, even without a date.
+        // Switch it off while this PDF is built (restored in afterPDFCreation), so
+        // there is exactly one line, coming from pdf_getLinkedObjects.
+        if (getDolGlobalString('INVOICE_POINTOFTAX_DATE')) {
+            global $conf;
+            $this->pointoftaxOption = $conf->global->INVOICE_POINTOFTAX_DATE;
+            $conf->global->INVOICE_POINTOFTAX_DATE = '';
+        }
+
+        if (!empty($object->date_pointoftax)) {
+            global $langs;
+            $this->leistungsdatum = dol_print_date($object->date_pointoftax, 'day', 'tzserver', $langs);
             return 0;
         }
 
@@ -355,6 +380,28 @@ class ActionsEquipmentManager
             $this->leistungsdatum = dol_print_date($minDate, 'day', 'tzserver', $langs)
                                   . ' - '
                                   . dol_print_date($maxDate, 'day', 'tzserver', $langs);
+        }
+
+        return 0;
+    }
+
+    /**
+     * Hook afterPDFCreation — switches the core option back on, the invoice card
+     * rendered after the generation still needs its input field.
+     *
+     * @param array $parameters Parameters
+     * @param CommonObject $object Object
+     * @param string $action Action
+     * @param HookManager $hookmanager Hook manager
+     * @return int 0
+     */
+    public function afterPDFCreation($parameters, &$object, &$action, $hookmanager)
+    {
+        global $conf;
+
+        if ($this->pointoftaxOption !== null) {
+            $conf->global->INVOICE_POINTOFTAX_DATE = $this->pointoftaxOption;
+            $this->pointoftaxOption = null;
         }
 
         return 0;
