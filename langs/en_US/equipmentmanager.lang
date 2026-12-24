@@ -474,3 +474,6 @@ CompletionNoticeNoSignature=This letter was generated automatically and is valid
 CompletionNoticeText=Completion notice text
 CompletionNoticeTextHelp=Generated when the technician chooses "Completion notice" instead of "Perform acceptance" on an installation (nobody on site may accept the work). Header and footer come from Dolibarr, like quotes and invoices. Separate paragraphs with a blank line; {company} is replaced by the company name. Leave empty for the default text.
 AcceptanceProtocolTitle=Commissioning and acceptance protocol
+
+# §13b UStG
+ReverseCharge13bMention=Reverse charge: the recipient is liable for the VAT (§ 13b UStG)

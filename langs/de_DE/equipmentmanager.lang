@@ -1025,3 +1025,6 @@ CompletionNoticeNoSignature=Dieses Schreiben wurde maschinell erstellt und gilt 
 CompletionNoticeText=Text der Fertigstellungsmitteilung
 CompletionNoticeTextHelp=Wird erzeugt, wenn der Techniker bei einer Montage „Fertigstellungsmitteilung“ statt „Abnahme durchführen“ wählt (niemand vor Ort ist abnahmeberechtigt). Kopf und Fußzeile kommen wie bei Angeboten und Rechnungen aus Dolibarr. Absätze durch eine Leerzeile trennen, {company} wird durch den Firmennamen ersetzt. Leer lassen für den Standardtext.
 AcceptanceProtocolTitle=Inbetriebnahme- und Abnahmeprotokoll
+
+# §13b UStG
+ReverseCharge13bMention=Steuerschuldnerschaft des Leistungsempfängers (§ 13b UStG)
