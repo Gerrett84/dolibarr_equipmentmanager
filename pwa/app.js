@@ -5128,8 +5128,8 @@ class ServiceReportApp {
         }
         this.mapMarkers = [];
 
-        // Only open interventions (status 0 or 1)
-        const interventions = (this.allInterventions || []).filter(i => i.status === 0 || i.status === 1);
+        // Only unfinished interventions - same rule as the list: a signed, validated order is done
+        const interventions = (this.allInterventions || []).filter(i => this.getInterventionStatus(i) !== 'signed');
 
         if (interventions.length === 0) {
             this.showToast('Keine offenen Aufträge');

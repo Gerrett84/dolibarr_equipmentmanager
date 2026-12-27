@@ -2980,7 +2980,7 @@ $pwaLogoOpaque = ($pwaLogo && $pwaLogo['opaque']);
     </script>
     <script src="install.js?v=6.3.4"></script>
     <script src="db.js?v=6.1.8b"></script>
-    <script src="app.js?v=6.3.4"></script>
+    <script src="app.js?v=6.3.4a"></script>
     <script src="update.js?v=6.3.4"></script>
     <script>
         // Update hint: a few seconds after each start, if the server has a newer version
