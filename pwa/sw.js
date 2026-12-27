@@ -4,7 +4,7 @@
 
 // Module version of these files - shown and compared in the PWA settings (App > Version).
 // Keep in sync with modEquipmentManager::$version on every release.
-const APP_VERSION = '6.3.4';
+const APP_VERSION = '6.3.5';
 const CACHE_NAME = 'equipmentmanager-pwa-v87';
 const STATIC_CACHE = 'equipmentmanager-static-v85';
 
