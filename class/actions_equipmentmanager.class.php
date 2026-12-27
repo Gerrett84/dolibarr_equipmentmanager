@@ -40,6 +40,20 @@ class ActionsEquipmentManager
     public $leistungsdatum = '';
 
     /**
+     * @var string|null INVOICE_POINTOFTAX_DATE value while it is switched off for a PDF
+     */
+    private $pointoftaxOption = null;
+
+    /** @var string|null public note of the document before the §13b sentence was added */
+    private $notePublicBackup = null;
+
+    /** @var CommonObject|null document that note belongs to */
+    private $notePublicObject = null;
+
+    /** VAT code (Dolibarr VAT dictionary) of the 0 % rate for reverse charge according to § 13b UStG */
+    const VAT_CODE_13B = '13B';
+
+    /**
      * Constructor
      *
      * @param DoliDB $db Database handler
@@ -297,15 +311,37 @@ class ActionsEquipmentManager
     }
 
     /**
-     * Hook beforePDFCreation — calculates Leistungsdatum from linked intervention work dates.
-     * Stores result in $this->leistungsdatum to be consumed by pdf_getLinkedObjects.
-     * No extrafield or DB write — completely invisible to Dolibarr UI.
+     * Hook beforePDFCreation — adds the §13b sentence to offers, orders and invoices
+     * and determines the Leistungsdatum of an invoice. A date entered on the invoice (date_pointoftax, needs INVOICE_POINTOFTAX_DATE)
+     * wins; without it the work dates of the linked interventions are used.
+     * Stores the result in $this->leistungsdatum to be consumed by pdf_getLinkedObjects.
+     * No extrafield or DB write.
      */
     public function beforePDFCreation($parameters, &$object, &$action, $hookmanager)
     {
         global $langs;
 
+        // Never carry the value over to the next document (mass generation)
+        $this->leistungsdatum = '';
+
+        $this->addReverseChargeNote($parameters, $object);
+
         if (get_class($object) !== 'Facture') {
+            return 0;
+        }
+
+        // The core template prints its own "Leistungsdatum" line, even without a date.
+        // Switch it off while this PDF is built (restored in afterPDFCreation), so
+        // there is exactly one line, coming from pdf_getLinkedObjects.
+        if (getDolGlobalString('INVOICE_POINTOFTAX_DATE')) {
+            global $conf;
+            $this->pointoftaxOption = $conf->global->INVOICE_POINTOFTAX_DATE;
+            $conf->global->INVOICE_POINTOFTAX_DATE = '';
+        }
+
+        if (!empty($object->date_pointoftax)) {
+            global $langs;
+            $this->leistungsdatum = dol_print_date($object->date_pointoftax, 'day', 'tzserver', $langs);
             return 0;
         }
 
@@ -358,6 +394,77 @@ class ActionsEquipmentManager
         }
 
         return 0;
+    }
+
+    /**
+     * Hook afterPDFCreation — switches the core option back on, the invoice card
+     * rendered after the generation still needs its input field.
+     *
+     * @param array $parameters Parameters
+     * @param CommonObject $object Object
+     * @param string $action Action
+     * @param HookManager $hookmanager Hook manager
+     * @return int 0
+     */
+    public function afterPDFCreation($parameters, &$object, &$action, $hookmanager)
+    {
+        global $conf;
+
+        $this->restoreNotePublic();
+
+        if ($this->pointoftaxOption !== null) {
+            $conf->global->INVOICE_POINTOFTAX_DATE = $this->pointoftaxOption;
+            $this->pointoftaxOption = null;
+        }
+
+        return 0;
+    }
+
+    /**
+     * A line with the VAT code 13B needs the sentence required by § 14a (5) UStG.
+     * The core templates print no such sentence for domestic reverse charge, so it
+     * is added to the public note for the duration of the PDF build only (restored
+     * in afterPDFCreation, nothing is written to the database).
+     *
+     * @param array $parameters Parameters ('outputlangs')
+     * @param CommonObject $object Proposal, order or invoice
+     * @return void
+     */
+    private function addReverseChargeNote($parameters, $object)
+    {
+        global $langs;
+
+        $this->restoreNotePublic(); // left over if a previous PDF build failed
+
+        if (!in_array(get_class($object), array('Propal', 'Commande', 'Facture')) || empty($object->lines)) {
+            return;
+        }
+
+        foreach ($object->lines as $line) {
+            if (isset($line->vat_src_code) && $line->vat_src_code === self::VAT_CODE_13B) {
+                $outputlangs = empty($parameters['outputlangs']) ? $langs : $parameters['outputlangs'];
+                $outputlangs->load('equipmentmanager@equipmentmanager');
+                $this->notePublicObject = $object;
+                $this->notePublicBackup = (string) $object->note_public;
+                $object->note_public = dol_concatdesc($this->notePublicBackup, $outputlangs->transnoentities('ReverseCharge13bMention'));
+                return;
+            }
+        }
+    }
+
+    /**
+     * Puts the public note back. The object handed to afterPDFCreation is the PDF
+     * template, not the document, so the document is remembered in beforePDFCreation.
+     *
+     * @return void
+     */
+    private function restoreNotePublic()
+    {
+        if ($this->notePublicObject !== null) {
+            $this->notePublicObject->note_public = $this->notePublicBackup;
+            $this->notePublicObject = null;
+            $this->notePublicBackup = null;
+        }
     }
 
     /**

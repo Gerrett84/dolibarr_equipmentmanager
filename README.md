@@ -1,6 +1,6 @@
 # Dolibarr Equipment Manager
 
-**Version 6.3.4** | Professionelle Anlagenverwaltung mit PWA, Checklisten & Wartungsplanung
+**Version 6.3.5** | Professionelle Anlagenverwaltung mit PWA, Checklisten & Wartungsplanung
 
 [![Dolibarr](https://img.shields.io/badge/Dolibarr-16.0%2B-blue.svg)](https://www.dolibarr.org)
 [![License](https://img.shields.io/badge/license-GPL--3.0-green.svg)](LICENSE)
@@ -11,6 +11,12 @@
 -----
 
 ## Features
+
+### NEU in v6.3.5: Karte nur mit offenen Aufträgen, §13b-Hinweis & Leistungsdatum
+
+- **PWA-Karte** – unterschriebene und freigegebene Aufträge gelten wie in der Liste als erledigt und erscheinen nicht mehr auf der Karte
+- **Hinweis nach § 13b UStG** – Angebote, Aufträge und Rechnungen mit einer Position mit dem Steuercode `13B` erhalten den Satz zur Steuerschuldnerschaft des Leistungsempfängers
+- **Leistungsdatum auf Rechnungen von Hand** – ein an der Rechnung eingetragenes Leistungsdatum hat Vorrang vor den Arbeitstagen des verknüpften Serviceauftrags
 
 ### NEU in v6.3.4: Ansprechpartner, Bankverbindung, GiroCode & Anleitung im Backend
 
@@ -419,6 +425,14 @@ chmod -R 755 equipmentmanager
 -----
 
 ## Changelog
+
+### v6.3.5 (2026-12-27)
+
+> **Update-Hinweis:** Modulordner ersetzen und auf den Geräten die PWA einmal online öffnen (Cache v87). Das Modul muss nicht aus- und wieder eingeschaltet werden. Der §13b-Hinweis braucht im Dolibarr-Wörterbuch „MwSt.-Sätze“ einen Satz mit 0 % und dem Code `13B`; das Leistungsdatum von Hand braucht die Dolibarr-Konstante `INVOICE_POINTOFTAX_DATE`.
+
+- PWA: die Kartenansicht filtert mit `getInterventionStatus()` wie die Liste statt nur nach dem Dolibarr-Status
+- PDF: der Satz nach § 14a Abs. 5 UStG wird nur beim Erzeugen an die öffentliche Notiz angehängt, in der Datenbank ändert sich nichts
+- Rechnungs-PDF: manuelles Leistungsdatum gewinnt, es bleibt genau eine Zeile; der Wert wird bei der Sammelerzeugung je Dokument zurückgesetzt
 
 ### v6.3.4 (2026-12-19)
 
@@ -1091,6 +1105,6 @@ GPL v3 oder höher
 
 -----
 
-**Current Version:** 6.3.4
+**Current Version:** 6.3.5
 **Released:** Dezember 2026
 **Compatibility:** Dolibarr 16.0+ (getestet mit 22.x bis 24.0)
