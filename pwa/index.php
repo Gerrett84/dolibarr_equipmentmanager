@@ -2561,10 +2561,10 @@ $pwaLogoOpaque = ($pwaLogo && $pwaLogo['opaque']);
                             <input type="date" class="form-input" id="entryDate">
                         </div>
 
-                        <div class="form-group">
-                            <label class="form-label">Arbeitszeit</label>
+                        <div class="form-group" id="entryTimeGroup">
+                            <label class="form-label">Arbeitszeit <span style="color:#d32f2f;">*</span></label>
                             <!-- Toggle: Dauer / Zeitraum -->
-                            <div style="display:inline-flex;border:1px solid var(--input-border);border-radius:6px;margin-bottom:10px;overflow:hidden;">
+                            <div id="timeModeToggle" style="display:inline-flex;border:1px solid var(--input-border);border-radius:6px;margin-bottom:10px;overflow:hidden;">
                                 <button type="button" id="btnModeDuration" class="time-mode-btn active" onclick="app.setTimeMode('duration')">Dauer</button>
                                 <button type="button" id="btnModeRange" class="time-mode-btn" onclick="app.setTimeMode('range')">Zeitraum</button>
                             </div>
@@ -2978,10 +2978,10 @@ $pwaLogoOpaque = ($pwaLogo && $pwaLogo['opaque']);
             trustedDevice: <?php echo $trustedDeviceInfo ? json_encode($trustedDeviceInfo) : 'null'; ?>
         };
     </script>
-    <script src="install.js?v=6.3.5"></script>
+    <script src="install.js?v=6.3.6"></script>
     <script src="db.js?v=6.1.8b"></script>
-    <script src="app.js?v=6.3.5"></script>
-    <script src="update.js?v=6.3.5"></script>
+    <script src="app.js?v=6.3.6"></script>
+    <script src="update.js?v=6.3.6"></script>
     <script>
         // Update hint: a few seconds after each start, if the server has a newer version
         (function () {

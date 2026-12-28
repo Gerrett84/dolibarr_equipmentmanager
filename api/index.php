@@ -93,6 +93,7 @@ if (!$authenticated && !empty($_SESSION['dol_login'])) {
     $entity = isset($_SESSION['dol_entity']) ? (int)$_SESSION['dol_entity'] : 1;
     $result = $sessionUser->fetch(0, $_SESSION['dol_login'], '', 1, ($entity > 0 ? $entity : -1));
     if ($result > 0 && $sessionUser->id > 0) {
+        $sessionUser->getrights();
         $user = $sessionUser;
         $authenticated = true;
     }
@@ -195,7 +196,7 @@ try {
 
         case 'ping':
             dol_include_once('/equipmentmanager/lib/pwa_access.lib.php');
-            echo json_encode(['status' => 'ok', 'capabilities' => ['maintenance' => eqmUserCanSeeMaintenance($user), 'prices' => !empty($user->admin), 'backend' => !empty($user->admin)]]);
+            echo json_encode(['status' => 'ok', 'capabilities' => ['maintenance' => eqmUserCanSeeMaintenance($user), 'prices' => !empty($user->admin), 'backend' => !empty($user->admin), 'mail' => !eqmUserIsTechnicianOnly($user)]]);
             break;
 
         case 'interventions':
@@ -228,6 +229,10 @@ try {
 
         case 'available-equipment':
             handleAvailableEquipment($method, $parts, $input);
+            break;
+
+        case 'new-equipment':
+            handleNewEquipment($method, $parts, $input);
             break;
 
         case 'link-equipment':
@@ -401,6 +406,8 @@ function handleInterventions($method, $parts, $input) {
             'date_start' => $obj->dateo,
             'date_end' => $obj->datee,
             'duration' => (int)$obj->duree,
+            'flat_rate' => eqmOrderIsFlatRate($db, $obj->rowid),
+            'time_mode' => eqmPwaTimeMode(),
             'status' => (int)$obj->status,
             'signed_status' => eqmEffectiveSignedStatus($obj->status, $obj->signed_status),
             'date_signed' => eqmInterventionSignedDate($obj),
@@ -461,6 +468,16 @@ function handleIntervention($method, $parts, $input) {
     }
 
     if (!userCanAccessIntervention($id)) denyAccess();
+
+    // Technician accounts send no e-mails
+    if (isset($parts[2]) && in_array($parts[2], ['email-info', 'send-email'], true)) {
+        dol_include_once('/equipmentmanager/lib/pwa_access.lib.php');
+        if (eqmUserIsTechnicianOnly($user)) {
+            http_response_code(403);
+            echo json_encode(['error' => 'Kein E-Mail-Versand für Techniker']);
+            return;
+        }
+    }
 
     // GET /intervention/{id}/email-info — suggested recipient + subject for send-email modal
     if (isset($parts[2]) && $parts[2] === 'email-info' && $method === 'GET') {
@@ -703,6 +720,13 @@ function handleIntervention($method, $parts, $input) {
         // report PDF plus one regenerated PDF per completed checklist
         @set_time_limit(300);
 
+        dol_include_once('/equipmentmanager/lib/pwa_access.lib.php');
+        if (eqmOrderTimesMissing($db, $id)) {
+            http_response_code(400);
+            echo json_encode(['error' => 'Bitte zuerst die Arbeitszeiten eintragen (kein Pauschalauftrag)']);
+            return;
+        }
+
         // Use Dolibarr's setValid() method to properly validate the intervention
         // This generates the proper reference (FI...) and renames directories.
         // Already validated in the backend: just mark it released (no second validation).
@@ -722,6 +746,10 @@ function handleIntervention($method, $parts, $input) {
 
             // Regenerate all completed checklist PDFs with new intervention reference
             $checklistsRegenerated = regenerateChecklistPDFs($fichinter, $user, $langs);
+
+            // Internal list of new equipment: now with the final reference
+            dol_include_once('/equipmentmanager/lib/new_equipment.lib.php');
+            eqmWriteNewEquipmentPdf($db, $id);
 
             echo json_encode([
                 'status' => 'ok',
@@ -1080,6 +1108,8 @@ function handleIntervention($method, $parts, $input) {
             'date_start' => $fichinter->dateo,
             'date_end' => $fichinter->datee,
             'duration' => (int)$fichinter->duree,
+            'flat_rate' => eqmOrderIsFlatRate($db, $fichinter->id),
+            'time_mode' => eqmPwaTimeMode(),
             'status' => (int)$fichinter->statut,
             'description' => $fichinter->description,
             'note_public' => $fichinter->note_public,
@@ -1716,6 +1746,18 @@ function handleDetail($method, $parts, $input) {
             return;
         }
 
+        // Working time: none on flat rate orders, else required in the way of the setup
+        dol_include_once('/equipmentmanager/lib/pwa_access.lib.php');
+        $input['equipment_id'] = (int) $equipment_id_or_null;
+        $input = eqmApplyTimeRules($db, $intervention_id, $input);
+        $hasRange = !empty($input['work_start_time']) && !empty($input['work_end_time']) && $input['work_start_time'] !== $input['work_end_time'];
+        if (!eqmEntryIsFlatRate($db, $intervention_id, (int) $equipment_id_or_null)
+            && (eqmPwaTimeMode() === 'range' ? !$hasRange : (!$hasRange && (int) ($input['work_duration'] ?? 0) <= 0))) {
+            http_response_code(400);
+            echo json_encode(['error' => 'Bitte die Arbeitszeit angeben']);
+            return;
+        }
+
         if ($entry_id > 0) {
             // Update existing entry
             $detail->fetch($entry_id);
@@ -1889,6 +1931,8 @@ function handleSync($method, $input) {
                         $errors[] = "Access denied for intervention ".($data['intervention_id'] ?? 0);
                         break;
                     }
+                    dol_include_once('/equipmentmanager/lib/pwa_access.lib.php');
+                    $data = eqmApplyTimeRules($db, (int)$data['intervention_id'], $data);
                     $detail = new InterventionDetail($db);
                     $detail->fk_intervention = (int)$data['intervention_id'];
                     $detail->fk_equipment = (int)$data['equipment_id'];
@@ -2404,10 +2448,41 @@ function handleAvailableEquipment($method, $parts, $input) {
         }
     }
 
+    // Equipment created for this order comes first and is marked (no table yet: nothing is new)
+    $res = $db->query("SELECT fk_equipment FROM ".MAIN_DB_PREFIX."equipmentmanager_new_equipment WHERE fk_intervention = ".(int)$intervention_id);
+    $newIds = [];
+    while ($res && ($obj = $db->fetch_object($res))) {
+        $newIds[] = (int)$obj->fk_equipment;
+    }
+    foreach ($equipment as $key => $item) {
+        $equipment[$key]['is_new'] = in_array($item['id'], $newIds, true);
+    }
+    usort($equipment, function ($a, $b) {
+        return (int)$b['is_new'] - (int)$a['is_new']; // stable: the order within stays
+    });
+
+    // Types for "Neue Anlage anlegen"
+    global $langs;
+    $langs->load('equipmentmanager@equipmentmanager');
+    $types = [];
+    foreach (Equipment::getEquipmentTypesTranslated($db, $langs) as $code => $label) {
+        $types[] = ['code' => $code, 'label' => html_entity_decode($label, ENT_QUOTES, 'UTF-8')];
+    }
+
+    $names = ['customer' => $socid, 'object_address' => $current_address_id];
+    foreach ($names as $key => $id) {
+        $res = $db->query("SELECT nom, zip, town FROM ".MAIN_DB_PREFIX."societe WHERE rowid = ".(int) $id);
+        $soc = $res ? $db->fetch_object($res) : null;
+        $names[$key] = $soc ? implode(', ', array_filter([$soc->nom, trim($soc->zip.' '.$soc->town)])) : '';
+    }
+
     echo json_encode([
         'status' => 'ok',
         'intervention_id' => $intervention_id,
         'count' => count($equipment),
+        'types' => $types,
+        'customer' => $names['customer'],
+        'object_address' => $names['object_address'],
         'no_object_address' => ($current_address_id <= 0),
         'equipment' => $equipment
     ]);
@@ -2416,6 +2491,73 @@ function handleAvailableEquipment($method, $parts, $input) {
 /**
  * POST /link-equipment - Link equipment to intervention
  */
+/**
+ * Create an equipment with the customer and Objektadresse of a service order. It is not linked:
+ * the technician adds it afterwards as service, maintenance or installation.
+ */
+function handleNewEquipment($method, $parts, $input) {
+    global $db, $user, $langs;
+
+    if ($method !== 'POST') {
+        http_response_code(405);
+        echo json_encode(['error' => 'Method not allowed']);
+        return;
+    }
+
+    $fail = function ($code, $message) {
+        http_response_code($code);
+        echo json_encode(['error' => $message]);
+    };
+    // Plain text, cut to the column size
+    $text = function ($key, $length) use ($input) {
+        return mb_substr(trim(dol_string_nohtmltag((string) ($input[$key] ?? ''), 1)), 0, $length);
+    };
+
+    $intervention_id = (int) ($input['intervention_id'] ?? 0);
+    if (!$intervention_id || !userCanAccessIntervention($intervention_id)) denyAccess();
+
+    $res = $db->query("SELECT fk_statut, fk_soc FROM ".MAIN_DB_PREFIX."fichinter WHERE rowid = ".$intervention_id);
+    $order = $res ? $db->fetch_object($res) : null;
+    if (!$order) return $fail(404, 'Auftrag nicht gefunden');
+    if ((int) $order->fk_statut >= 1) return $fail(403, 'Der Auftrag ist freigegeben und kann nicht mehr bearbeitet werden');
+
+    dol_include_once('/equipmentmanager/class/equipment.class.php');
+    $addressId = Equipment::getInterventionAddressId($db, $intervention_id);
+    if ($addressId <= 0) return $fail(409, 'Der Auftrag hat keine Objektadresse');
+
+    $equipment = new Equipment($db);
+    $equipment->label = $text('label', 255);
+    $equipment->equipment_type = $text('type', 50);
+    $equipment->equipment_number = $text('number', 50);
+    $equipment->equipment_number_mode = $equipment->equipment_number === '' ? 'auto' : 'manual';
+    $equipment->manufacturer = $text('manufacturer', 255);
+    $equipment->door_wings = in_array($text('door_wings', 1), ['1', '2'], true) ? $text('door_wings', 1) : '';
+    $equipment->location_note = $text('location', 1000);
+    $equipment->serial_number = $text('serial_number', 128);
+    $equipment->fk_soc = (int) $order->fk_soc;
+    $equipment->fk_address = $addressId;
+    $equipment->status = 0; // the maintenance contract is set by the office
+
+    if ($equipment->label === '' || !array_key_exists($equipment->equipment_type, Equipment::getEquipmentTypes($db))) {
+        return $fail(400, 'Bitte Bezeichnung und Typ angeben');
+    }
+    if ($equipment->equipment_number !== '') {
+        $res = $db->query("SELECT rowid FROM ".MAIN_DB_PREFIX."equipmentmanager_equipment WHERE equipment_number = '".$db->escape($equipment->equipment_number)."'");
+        if ($res && $db->num_rows($res) > 0) return $fail(409, 'Anlagennummer '.$equipment->equipment_number.' ist bereits vergeben');
+    }
+    if ($equipment->create($user) <= 0) {
+        dol_syslog(__FUNCTION__.': '.implode(', ', (array) $equipment->errors), LOG_ERR);
+        return $fail(500, 'Anlage konnte nicht angelegt werden');
+    }
+
+    // Note for the office
+    dol_include_once('/equipmentmanager/lib/new_equipment.lib.php');
+    eqmRememberNewEquipment($db, $intervention_id, $equipment->id, $user);
+    eqmWriteNewEquipmentPdf($db, $intervention_id);
+
+    echo json_encode(['status' => 'ok', 'id' => (int) $equipment->id, 'ref' => $equipment->equipment_number]);
+}
+
 function handleLinkEquipment($method, $parts, $input) {
     global $db, $user;
 
@@ -2487,6 +2629,8 @@ function handleLinkEquipment($method, $parts, $input) {
 
         if ($resql) {
             $db->commit();
+            dol_include_once('/equipmentmanager/lib/new_equipment.lib.php');
+            eqmWriteNewEquipmentPdf($db, $intervention_id);
             echo json_encode([
                 'status' => 'ok',
                 'message' => 'Equipment unlinked',
@@ -2538,6 +2682,8 @@ function handleLinkEquipment($method, $parts, $input) {
     $resql = $db->query($sql);
 
     if ($resql) {
+        dol_include_once('/equipmentmanager/lib/new_equipment.lib.php');
+        eqmWriteNewEquipmentPdf($db, $intervention_id);
         echo json_encode([
             'status' => 'ok',
             'message' => 'Equipment linked',
@@ -2758,8 +2904,8 @@ function regenerateChecklistPDFs($fichinter, $user, $langs) {
 
 /**
  * Attachments for the service report email (PWA): the report itself (signed preferred,
- * always attached), the acceptance protocol, the completion notice and the combined
- * checklists (preselected), and photos or videos added to the order (selectable).
+ * always attached), the combined checklists (preselected), the acceptance protocol, the
+ * completion notice and photos or videos added to the order (selectable).
  * Nothing else is offered or sent, in particular not the internal defect list and not the
  * defect photos of the entries (already printed in the report).
  *
@@ -2785,10 +2931,10 @@ function getEmailAttachmentCandidates($fichinter) {
         $documents[] = ['name' => $name, 'path' => $refDir . $name, 'mime' => $mime, 'size' => filesize($refDir . $name), 'checked' => $checked];
     };
 
-    // Documents of the module, preselected (in this order)
+    // Documents of the module (in this order), only the checklists are preselected
     foreach (['Abnahmeprotokoll_', 'Fertigstellungsmitteilung_', 'Checklisten_'] as $prefix) {
         if (is_file($refDir . $prefix . $refSafe . '.pdf')) {
-            $addFile($prefix . $refSafe . '.pdf', 'application/pdf', true);
+            $addFile($prefix . $refSafe . '.pdf', 'application/pdf', $prefix === 'Checklisten_');
         }
     }
 

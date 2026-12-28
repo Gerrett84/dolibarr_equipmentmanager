@@ -731,7 +731,7 @@ if (isModEnabled('totp2fa')) {
         </div>
 
 
-        <div class="card">
+        <div class="card" id="emailCard">
             <h2>📧 E-Mail</h2>
             <div id="emailSettingsList"></div>
         </div>
@@ -802,8 +802,8 @@ if (isModEnabled('totp2fa')) {
         <div id="manualFrame" class="manual-viewer-frame"></div>
     </div>
 
-    <script src="install.js?v=6.3.5"></script>
-    <script src="update.js?v=6.3.5"></script>
+    <script src="install.js?v=6.3.6"></script>
+    <script src="update.js?v=6.3.6"></script>
     <script>
         (function () {
             const help = document.getElementById('installHelp');
@@ -951,6 +951,27 @@ if (isModEnabled('totp2fa')) {
             initEmailSettings();
 
             pwaToken = await offlineDB.getMeta('pwa_token');
+            if (!pwaToken) {
+                // Signed in through the Dolibarr login page: create the token of this device
+                try {
+                    const res = await apiCall('pwa-token', { method: 'POST', body: '{}' });
+                    if (res.token) {
+                        pwaToken = res.token;
+                        await offlineDB.setMeta('pwa_token', res.token);
+                        await offlineDB.setMeta('credentials', { username: res.user_login, saved_at: Date.now() });
+                        await loadStatus();
+                    }
+                } catch (e) { /* not signed in: only the login form */ }
+            }
+            try {
+                // Technician accounts send no e-mails
+                const ping = await apiCall('ping');
+                localStorage.setItem('pwa_cap_mail', ping.capabilities.mail === false ? '0' : '1');
+            } catch (e) { /* not signed in or offline: keep the stored value */ }
+            if (localStorage.getItem('pwa_cap_mail') === '0') {
+                document.getElementById('emailCard').remove();
+                document.querySelector('[data-group="ansicht"] small').textContent = 'Design';
+            }
             if (pwaToken) {
                 initSignature();
                 initPasswordChange();

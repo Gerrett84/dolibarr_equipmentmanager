@@ -105,11 +105,17 @@ class ServiceReportApp {
         try { return localStorage.getItem('pwa_cap_prices') === '1'; } catch (e) { return false; }
     }
 
+    // Technician accounts send no e-mails
+    canSendMail() {
+        try { return localStorage.getItem('pwa_cap_mail') !== '0'; } catch (e) { return true; }
+    }
+
     _applyCapabilities(caps) {
         if (!caps) return;
         try {
             localStorage.setItem('pwa_cap_prices', caps.prices ? '1' : '0');
             localStorage.setItem('pwa_cap_backend', caps.backend ? '1' : '0');
+            localStorage.setItem('pwa_cap_mail', caps.mail === false ? '0' : '1');
         } catch (e) { /* ignore */ }
         try { localStorage.setItem('pwa_cap_maintenance', caps.maintenance ? '1' : '0'); } catch (e) { /* ignore */ }
         const nav = document.getElementById('navMaintenance');
@@ -782,7 +788,15 @@ class ServiceReportApp {
     async _ensureTokenFromSession() {
         if (this.pwaToken) return;
         try {
-            const res = await this.apiCall('pwa-token', { method: 'POST', body: '{}' });
+            // Not apiCall(): at app start isOnline is still false (checked later)
+            const response = await fetch(CONFIG.apiBase + '?route=pwa-token', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json' },
+                body: '{}',
+                signal: AbortSignal.timeout(5000)
+            });
+            const res = response.ok ? await response.json() : null;
             if (res && res.status === 'ok' && res.token) {
                 await offlineDB.setMeta('pwa_token', res.token);
                 this.pwaToken = res.token;
@@ -876,7 +890,10 @@ class ServiceReportApp {
                     </div>
                 `;
                 saveBtn.style.display = 'none';
-                document.getElementById('btnSendEmailSigned').addEventListener('click', () => this.showEmailModal());
+                const mailBtn = document.getElementById('btnSendEmailSigned');
+                mailBtn.addEventListener('click', () => this.showEmailModal());
+                mailBtn.hidden = !this.canSendMail();
+                if (mailBtn.hidden) mailBtn.style.display = 'none';
             } else {
                 // Released - show Online Sign option
                 this.showOnlineSignOption(signatureCard, saveBtn);
@@ -1481,6 +1498,9 @@ class ServiceReportApp {
                         this.currentIntervention.note_public = fullData.intervention.note_public;
                         this.currentIntervention.note_private = fullData.intervention.note_private;
                         this.currentIntervention.description = fullData.intervention.description;
+                        // Time rules may have changed (check mark, setup, linked equipment)
+                        this.currentIntervention.flat_rate = fullData.intervention.flat_rate;
+                        this.currentIntervention.time_mode = fullData.intervention.time_mode;
                     }
                     equipment = fullData.equipment || [];
                     await offlineDB.saveEquipment(intervention.id, equipment);
@@ -1492,6 +1512,8 @@ class ServiceReportApp {
                         if (idx >= 0) {
                             interventions[idx].signed_status = signedStatus;
                             interventions[idx].status = this.currentIntervention.status;
+                            interventions[idx].flat_rate = this.currentIntervention.flat_rate;
+                            interventions[idx].time_mode = this.currentIntervention.time_mode;
                             await offlineDB.saveInterventions(interventions);
                         }
                     } catch (e) {
@@ -1551,7 +1573,7 @@ class ServiceReportApp {
                 sigBtn.querySelector('span:last-child').textContent = 'Unterschrift';
                 sigBtn.onclick = null;
                 sigBtn.setAttribute('data-view', 'viewSignature');
-            } else if (signedStatus >= 3) {
+            } else if (signedStatus >= 3 && this.canSendMail()) {
                 // Already signed — repurpose as direct email button
                 sigBtn.style.display = 'flex';
                 sigBtn.querySelector('.nav-icon').textContent = '📧';
@@ -1909,11 +1931,11 @@ class ServiceReportApp {
             this.onTimeRangeChange();
         } else {
             this.setTimeMode('duration');
-            const hours = Math.floor((entry.work_duration || 0) / 60);
-            const minutes = (entry.work_duration || 0) % 60;
-            document.getElementById('entryHours').value = hours > 0 ? hours : '';
-            document.getElementById('entryMinutes').value = String(Math.floor(minutes / 15) * 15);
         }
+        // Hours are filled for every entry: the setup may allow only them
+        const rounded = Math.ceil((entry.work_duration || 0) / 15) * 15;
+        document.getElementById('entryHours').value = rounded >= 60 ? Math.floor(rounded / 60) : '';
+        document.getElementById('entryMinutes').value = String(rounded % 60);
 
         document.getElementById('entryWorkDone').value = entry.work_done || '';
         document.getElementById('entryWorkDone').classList.remove('field-missing');
@@ -2084,8 +2106,20 @@ class ServiceReportApp {
         this._applyEntryLockState();
     }
 
+    // Working time rules of the current entry: setup (hours, from - to or both) and flat rate
+    timeRules() {
+        const i = this.currentIntervention || {};
+        // Maintenance is always flat rate
+        const flat = !!i.flat_rate || this.currentEquipment?.link_type === 'maintenance';
+        return { flat, mode: i.time_mode || 'both' };
+    }
+
     // Time mode toggle
     setTimeMode(mode) {
+        const rules = this.timeRules();
+        if (rules.mode !== 'both') mode = rules.mode;
+        document.getElementById('entryTimeGroup').style.display = rules.flat ? 'none' : '';
+        document.getElementById('timeModeToggle').style.display = rules.mode === 'both' ? 'inline-flex' : 'none';
         const isDuration = (mode === 'duration');
         document.getElementById('timeModeDuration').style.display = isDuration ? 'flex' : 'none';
         document.getElementById('timeModeRange').style.display = isDuration ? 'none' : 'block';
@@ -2217,6 +2251,15 @@ class ServiceReportApp {
             const hours = parseInt(document.getElementById('entryHours').value) || 0;
             const minutes = parseInt(document.getElementById('entryMinutes').value) || 0;
             totalMinutes = (hours * 60) + minutes;
+        }
+
+        const rules = this.timeRules();
+        if (rules.flat) {
+            totalMinutes = 0;
+            workStartTime = workEndTime = null;
+        } else if (totalMinutes <= 0) {
+            this.showToast(mode === 'range' ? 'Bitte „Von“ und „Bis“ angeben' : 'Bitte die Arbeitszeit angeben');
+            return;
         }
 
         const entryData = {
@@ -3058,7 +3101,7 @@ class ServiceReportApp {
                 // Offer to send email (if auto-open enabled in settings, default: true)
                 this.showToast('Unterschrift gespeichert – Auftrag abgeschlossen');
                 this.showView('viewInterventions');
-                if (localStorage.getItem('pwa_email_auto_open') !== 'false') {
+                if (localStorage.getItem('pwa_email_auto_open') !== 'false' && this.canSendMail()) {
                     setTimeout(() => this.showEmailModal(), 600);
                 }
             } catch (err) {
@@ -3847,6 +3890,8 @@ class ServiceReportApp {
                     const data = await this.apiCall(`available-equipment/${this.currentIntervention.id}`);
                     equipment = data.equipment || [];
                     noObjectAddress = !!data.no_object_address;
+                    this.equipmentTypes = data.types || [];
+                    this.newEquipmentFor = { customer: data.customer || '', address: data.object_address || '' };
                     // Cache for offline use
                     await offlineDB.saveAvailableEquipment(this.currentIntervention.id, equipment);
                 } catch (apiErr) {
@@ -3868,6 +3913,40 @@ class ServiceReportApp {
                 this.showToast('Offline-Daten geladen');
             }
 
+            // New equipment needs the server (number assignment) and the Objektadresse
+            const addNewButton = () => {
+                if (noObjectAddress || loadedFromCache || !this.equipmentTypes?.length) return;
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.id = 'btnNewEquipment';
+                btn.className = 'btn btn-primary';
+                btn.style.cssText = 'width:100%;margin-bottom:10px;';
+                btn.textContent = '➕ Neue Anlage anlegen';
+                btn.addEventListener('click', () => this.showNewEquipmentForm());
+                listEl.prepend(btn);
+                if (this.createdEquipment) {
+                    const note = document.createElement('div');
+                    note.id = 'newEquipmentNote';
+                    note.style.cssText = 'border:2px solid #4caf50;border-radius:8px;padding:10px;margin-bottom:10px;text-align:center;';
+                    const created = this.createdEquipment;
+                    const btnStyle = 'flex:1;min-width:0;padding-left:4px;padding-right:4px;';
+                    note.innerHTML = `✅ Neu angelegt: <strong style="font-size:18px;">${this.escapeHtml(created.ref)}</strong>
+                        <div style="font-size:12px;margin:6px 0;">Zum Auftrag hinzufügen als</div>
+                        <div style="display:flex;gap:8px;">
+                            <button type="button" class="btn btn-primary" data-type="service" style="${btnStyle}">Service</button>
+                            <button type="button" class="btn btn-success" data-type="maintenance" style="${btnStyle}">Wartung</button>
+                            <button type="button" class="btn" data-type="montage" style="${btnStyle}background:#fbc02d;color:#333;">Montage</button>
+                        </div>`;
+                    note.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+                        note.querySelectorAll('button').forEach(x => x.disabled = true);
+                        this.linkEquipment(created.id, b.dataset.type, equipment.find(eq => eq.id === created.id));
+                    }));
+                    listEl.prepend(note);
+                    this.createdEquipment = null;
+                    listEl.scrollTop = 0;
+                }
+            };
+
             if (equipment.length === 0) {
                 listEl.innerHTML = noObjectAddress
                     ? `<div class="empty-state" style="padding: 20px 0;">
@@ -3877,6 +3956,7 @@ class ServiceReportApp {
                     : `<div class="empty-state" style="padding: 20px 0;">
                         <p>Keine weiteren Anlagen an dieser Objektadresse verfügbar</p>
                     </div>`;
+                addNewButton();
                 return;
             }
 
@@ -3937,12 +4017,14 @@ class ServiceReportApp {
                     const item = document.createElement('div');
                     item.className = 'equipment-item';
                     item.style.cursor = 'pointer';
+                    if (eq.is_new) item.style.cssText += 'border:2px solid #4caf50;border-radius:8px;background:rgba(76,175,80,0.12);';
                     item.innerHTML = `
                         <input type="checkbox" class="equipment-checkbox" data-id="${eq.id}" style="width:18px;height:18px;margin-right:8px;">
                         <div class="equipment-icon">🚪</div>
                         <div class="equipment-info" style="flex:1;">
-                            <div class="equipment-ref">${this.escapeHtml(eq.ref)}</div>
-                            <div class="equipment-label">${this.escapeHtml(eq.label || eq.type || '')}</div>
+                            <div class="equipment-ref">${this.escapeHtml(eq.ref)}${eq.is_new ? ' <span class="badge-new" style="background:#4caf50;color:#fff;border-radius:4px;padding:1px 6px;font-size:11px;">NEU</span>' : ''}</div>
+                            <div class="equipment-label">${this.escapeHtml(this.equipmentTypes?.find(t => t.code === eq.type)?.label || eq.type || '')}</div>
+                            <div class="equipment-label">${this.escapeHtml(eq.label || '')}</div>
                             ${eq.location ? `<div class="equipment-label">${this.escapeHtml(eq.location)}</div>` : ''}
                         </div>
                         <div style="display:flex;gap:8px;">
@@ -3975,6 +4057,7 @@ class ServiceReportApp {
                     listEl.appendChild(item);
                 });
             });
+            addNewButton();
 
         } catch (err) {
             console.error('Failed to load available equipment:', err);
@@ -4062,6 +4145,69 @@ class ServiceReportApp {
                 listEl.appendChild(item);
             });
         });
+    }
+
+    showNewEquipmentForm() {
+        const listEl = document.getElementById('availableEquipmentList');
+        document.getElementById('equipmentModalFooter').style.display = 'none';
+        this.selectedEquipment = [];
+        const types = this.equipmentTypes.map(t => `<option value="${this.escapeHtml(t.code)}">${this.escapeHtml(t.label)}</option>`).join('');
+        const field = (id, label, html) => `<div class="form-group"><label class="form-label" for="${id}">${label}</label>${html}</div>`;
+        const input = (id, max, placeholder = '') => `<input type="text" class="form-input" id="${id}" maxlength="${max}" placeholder="${placeholder}">`;
+        const req = ' <span style="color:#d32f2f;">*</span>';
+        listEl.innerHTML = `
+            <form id="newEquipmentForm" novalidate>
+                <div style="font-size:13px;color:var(--text-muted);margin-bottom:12px;">
+                    <div><strong>Auftraggeber:</strong> ${this.escapeHtml(this.newEquipmentFor?.customer || '–')}</div>
+                    <div><strong>Objektadresse:</strong> ${this.escapeHtml(this.newEquipmentFor?.address || '–')}</div>
+                </div>
+                ${field('newEqType', 'Typ' + req, `<select class="form-input" id="newEqType"><option value="">– bitte wählen –</option>${types}</select>`)}
+                ${field('newEqLabel', 'Bezeichnung' + req, input('newEqLabel', 255))}
+                ${field('newEqLocation', 'Standort', input('newEqLocation', 1000, 'z. B. Erdgeschoss, Haupteingang'))}
+                ${field('newEqManufacturer', 'Hersteller', input('newEqManufacturer', 255))}
+                ${field('newEqWings', 'Flügel', '<select class="form-input" id="newEqWings"><option value="">–</option><option value="1">1-flüglig</option><option value="2">2-flüglig</option></select>')}
+                ${field('newEqSerial', 'Seriennummer', input('newEqSerial', 128))}
+                ${field('newEqNumber', 'Anlagennummer', input('newEqNumber', 50, 'leer = wird automatisch vergeben'))}
+                <button type="submit" class="btn btn-primary" style="width:100%;">Anlage anlegen</button>
+            </form>`;
+        document.getElementById('newEquipmentForm').addEventListener('submit', (e) => {
+            e.preventDefault();
+            this.createEquipment();
+        });
+    }
+
+    async createEquipment() {
+        const value = id => document.getElementById(id).value.trim();
+        if (!value('newEqType') || !value('newEqLabel')) {
+            this.showToast('Bitte Typ und Bezeichnung angeben');
+            return;
+        }
+        if (this._creatingEquipment) return; // no second equipment by tapping twice
+        this._creatingEquipment = true;
+        try {
+            const response = await this.apiCall('new-equipment', {
+                method: 'POST',
+                body: JSON.stringify({
+                    intervention_id: this.currentIntervention.id,
+                    type: value('newEqType'),
+                    label: value('newEqLabel'),
+                    location: value('newEqLocation'),
+                    manufacturer: value('newEqManufacturer'),
+                    door_wings: value('newEqWings'),
+                    serial_number: value('newEqSerial'),
+                    number: value('newEqNumber')
+                })
+            });
+            this.createdEquipment = { id: response.id, ref: response.ref };
+            this.showEquipmentModal();
+        } catch (err) {
+            console.error('Failed to create equipment:', err);
+            this.showToast(String(err.message).includes('409')
+                ? 'Diese Anlagennummer ist bereits vergeben'
+                : 'Anlage konnte nicht angelegt werden (Verbindung nötig)', 6000);
+        } finally {
+            this._creatingEquipment = false;
+        }
     }
 
     closeEquipmentModal() {
@@ -4274,6 +4420,8 @@ class ServiceReportApp {
             if (String(err.message || '').includes('409')) {
                 this.showToast('Unterschriebene Aufträge können nicht wieder geöffnet werden');
                 await this.loadEquipment(this.currentIntervention);
+            } else if (!isReleased && String(err.message || '').includes('400')) {
+                this.showToast('⚠️ Bitte zuerst die Arbeitszeiten eintragen', 6000);
             } else {
                 this.showToast('Fehler: ' + (err.message || 'Unbekannt'));
             }

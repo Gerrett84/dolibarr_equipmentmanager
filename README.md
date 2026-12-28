@@ -1,6 +1,6 @@
 # Dolibarr Equipment Manager
 
-**Version 6.3.5** | Professionelle Anlagenverwaltung mit PWA, Checklisten & Wartungsplanung
+**Version 6.3.6** | Professionelle Anlagenverwaltung mit PWA, Checklisten & Wartungsplanung
 
 [![Dolibarr](https://img.shields.io/badge/Dolibarr-16.0%2B-blue.svg)](https://www.dolibarr.org)
 [![License](https://img.shields.io/badge/license-GPL--3.0-green.svg)](LICENSE)
@@ -11,6 +11,16 @@
 -----
 
 ## Features
+
+### NEU in v6.3.6: Zeiterfassung, Pauschalauftrag & neue Anlagen in der PWA
+
+- **Zeiterfassung einstellbar** – nur Stunden, nur Uhrzeit (von – bis) oder beides; ohne Zeit lässt sich ein Eintrag nicht speichern und der Auftrag nicht freigeben
+- **Pauschalauftrag** – Häkchen am Serviceauftrag, dann fragt die PWA keine Zeiten ab; Wartungen sind immer pauschal
+- **Neue Anlagen in der PWA anlegen** – im Auftrag mit Objektadresse, Nummer automatisch oder selbst vergeben, danach direkt als Service, Wartung oder Montage hinzufügen
+- **Interne Liste fürs Büro** – `Intern_Neue_Anlagen.pdf` bei den Dokumenten des Serviceauftrags
+- **Subunternehmer-Zugänge** – Passwort und 2FA in der PWA, kein Mail-Versand, kein Menü „Tools“
+- **PWA-Mailversand** – Abnahmeprotokoll und Fertigstellungsmitteilung sind nicht mehr vorausgewählt
+- **Angebot, Auftrag, Rechnung (PDF)** – Menge und Preis stehen oben bei der Position, mehr Abstand zur Fußzeile, keine leeren Tabellenseiten
 
 ### NEU in v6.3.5: Karte nur mit offenen Aufträgen, §13b-Hinweis & Leistungsdatum
 
@@ -425,6 +435,15 @@ chmod -R 755 equipmentmanager
 -----
 
 ## Changelog
+
+### v6.3.6 (2026-12-28)
+
+> **Update-Hinweis:** Modulordner ersetzen, das Modul einmal aus- und wieder einschalten (legt das Feld „Pauschalauftrag“ an) und auf den Geräten die PWA einmal online öffnen (Cache v97). Bestehende offene Aufträge gelten nicht als pauschal und verlangen Zeiten.
+
+- Einstellung `EQUIPMENTMANAGER_PWA_TIME_MODE` (`both`/`duration`/`range`), Extrafeld `equipmentmanager_flat_rate` am Serviceauftrag
+- API `new-equipment`; Tabelle `llx_equipmentmanager_new_equipment` entsteht beim ersten Anlegen; neue Anlagen stehen auf „Kein Vertrag“
+- Reine PWA-Konten (`eqmUserIsTechnicianOnly`): kein Mail-Versand, Token nach Dolibarr-Anmeldung; Rechte werden auch bei Session-Anmeldung geladen
+- `EqmPdfLayout` für die Vorlagen `_black`/`_blue`
 
 ### v6.3.5 (2026-12-27)
 
@@ -1105,6 +1124,6 @@ GPL v3 oder höher
 
 -----
 
-**Current Version:** 6.3.5
+**Current Version:** 6.3.6
 **Released:** Dezember 2026
 **Compatibility:** Dolibarr 16.0+ (getestet mit 22.x bis 24.0)

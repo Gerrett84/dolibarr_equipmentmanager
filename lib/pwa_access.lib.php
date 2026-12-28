@@ -344,3 +344,160 @@ function eqmBackendManualFile()
 {
     return dirname(eqmManualFile()).'/anleitung_backend.pdf';
 }
+
+/**
+ * Technician account: uses the PWA only, without the backend list of service orders.
+ * Such accounts send no e-mails and do not see the backend menu "Tools".
+ *
+ * @param User $user User
+ * @return bool
+ */
+function eqmUserIsTechnicianOnly($user)
+{
+    return empty($user->admin)
+        && $user->hasRight('equipmentmanager', 'pwa', 'use')
+        && !$user->hasRight('ficheinter', 'lire');
+}
+
+/**
+ * How the PWA records working time (module setup): 'duration' (hours), 'range' (from - to) or 'both'
+ *
+ * @return string
+ */
+function eqmPwaTimeMode()
+{
+    $mode = getDolGlobalString('EQUIPMENTMANAGER_PWA_TIME_MODE', 'both');
+
+    return in_array($mode, array('duration', 'range'), true) ? $mode : 'both';
+}
+
+/**
+ * Is the whole order without working times? Flat rate orders (check mark) and orders that
+ * consist of maintenance only - maintenance is always flat rate.
+ *
+ * @param DoliDB $db      Database handler
+ * @param int    $orderId Order id
+ * @return bool
+ */
+function eqmOrderIsFlatRate($db, $orderId)
+{
+    // No field yet (module not re-activated): the query fails, no check mark set
+    $res = $db->query("SELECT equipmentmanager_flat_rate as flat FROM ".MAIN_DB_PREFIX."fichinter_extrafields WHERE fk_object = ".(int) $orderId);
+    $row = $res ? $db->fetch_object($res) : null;
+    if (!empty($row->flat)) {
+        return true;
+    }
+    $sql = "SELECT COUNT(*) as nb, SUM(CASE WHEN link_type = 'maintenance' THEN 1 ELSE 0 END) as maintenance";
+    $sql .= " FROM ".MAIN_DB_PREFIX."equipmentmanager_intervention_link WHERE fk_intervention = ".(int) $orderId;
+    $res = $db->query($sql);
+    $row = $res ? $db->fetch_object($res) : null;
+
+    return $row && (int) $row->nb > 0 && (int) $row->nb === (int) $row->maintenance;
+}
+
+/**
+ * Is an entry without working time? On flat rate orders and on maintenance equipment.
+ *
+ * @param DoliDB $db          Database handler
+ * @param int    $orderId     Order id
+ * @param int    $equipmentId Equipment of the entry (0 = general work)
+ * @return bool
+ */
+function eqmEntryIsFlatRate($db, $orderId, $equipmentId)
+{
+    if (eqmOrderIsFlatRate($db, $orderId)) {
+        return true;
+    }
+    $sql = "SELECT rowid FROM ".MAIN_DB_PREFIX."equipmentmanager_intervention_link";
+    $sql .= " WHERE fk_intervention = ".(int) $orderId." AND fk_equipment = ".(int) $equipmentId." AND link_type = 'maintenance'";
+    $res = $db->query($sql);
+
+    return (int) $equipmentId > 0 && $res && $db->num_rows($res) > 0;
+}
+
+/**
+ * Are working times missing to finish the order? Never on flat rate orders, else at least
+ * one entry needs a time and no entry with work done may be without (maintenance equipment
+ * does not count).
+ *
+ * @param DoliDB $db      Database handler
+ * @param int    $orderId Order id
+ * @return bool
+ */
+function eqmOrderTimesMissing($db, $orderId)
+{
+    if (eqmOrderIsFlatRate($db, $orderId)) {
+        return false;
+    }
+    $sql = "SELECT SUM(COALESCE(d.work_duration, 0)) as total,";
+    $sql .= " SUM(CASE WHEN TRIM(COALESCE(d.work_done, '')) <> '' AND COALESCE(d.work_duration, 0) <= 0 THEN 1 ELSE 0 END) as without_time";
+    $sql .= " FROM ".MAIN_DB_PREFIX."equipmentmanager_intervention_detail d";
+    $sql .= " WHERE d.fk_intervention = ".(int) $orderId;
+    $sql .= " AND NOT EXISTS (SELECT 1 FROM ".MAIN_DB_PREFIX."equipmentmanager_intervention_link l";
+    $sql .= " WHERE l.fk_intervention = d.fk_intervention AND l.fk_equipment = d.fk_equipment AND l.link_type = 'maintenance')";
+    $res = $db->query($sql);
+    $row = $res ? $db->fetch_object($res) : null;
+
+    return !$row || (int) $row->total <= 0 || (int) $row->without_time > 0;
+}
+
+/**
+ * Create the field "Pauschalauftrag" of service orders
+ *
+ * @param DoliDB $db Database handler
+ * @return void
+ */
+function eqmEnsureFlatRateField($db)
+{
+    require_once DOL_DOCUMENT_ROOT.'/core/class/extrafields.class.php';
+    $extrafields = new ExtraFields($db);
+    $extrafields->fetch_name_optionals_label('fichinter');
+    if (isset($extrafields->attributes['fichinter']['label']['equipmentmanager_flat_rate'])) {
+        return;
+    }
+    $res = $extrafields->addExtraField(
+        'equipmentmanager_flat_rate',
+        'EqmFlatRate',
+        'boolean',
+        100,
+        '',
+        'fichinter',
+        0,
+        0,
+        '',
+        '',
+        1,          // also editable on validated orders
+        '',
+        '-1',       // card; column in the list, off by default
+        'EqmFlatRateHelp',
+        '',
+        '',
+        'equipmentmanager@equipmentmanager',
+        'isModEnabled("equipmentmanager")',
+        0,
+        0
+    );
+    if ($res <= 0) {
+        dol_syslog(__FUNCTION__.': '.$extrafields->error, LOG_ERR);
+    }
+}
+
+/**
+ * Drop the times a PWA entry may not have: all on flat rate entries, from - to in the mode "hours"
+ *
+ * @param DoliDB $db      Database handler
+ * @param int    $orderId Order id
+ * @param array  $data    Entry as sent by the PWA
+ * @return array
+ */
+function eqmApplyTimeRules($db, $orderId, $data)
+{
+    if (eqmEntryIsFlatRate($db, $orderId, (int) ($data['equipment_id'] ?? 0))) {
+        $data['work_start_time'] = $data['work_end_time'] = null;
+        $data['work_duration'] = 0;
+    } elseif (eqmPwaTimeMode() === 'duration') {
+        $data['work_start_time'] = $data['work_end_time'] = null;
+    }
+
+    return $data;
+}

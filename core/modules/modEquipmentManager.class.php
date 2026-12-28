@@ -21,7 +21,7 @@ class modEquipmentManager extends DolibarrModules
         $this->description = "Equipment and Service Report Management";
         $this->descriptionlong = "Manage equipment (automatic doors, fire doors, hold-open systems) with service reports, checklists, and PDF export";
 
-        $this->version = '6.3.5';
+        $this->version = '6.3.6';
         $this->const_name = 'MAIN_MODULE_'.strtoupper($this->name);
         
         $this->editor_name = 'Gerrett84';
@@ -641,6 +641,10 @@ class modEquipmentManager extends DolibarrModules
         // Contact role "Ansprechpartner vor Ort" for service orders (service report, PWA)
         dol_include_once('/equipmentmanager/class/ordercontacts.class.php');
         EqmOrderContacts::ensureOnsiteRole($db);
+
+        // "Pauschalauftrag" on service orders (no working times in the PWA)
+        dol_include_once('/equipmentmanager/lib/pwa_access.lib.php');
+        eqmEnsureFlatRateField($db);
 
         $this->_init(array(), $options);
 
