@@ -754,6 +754,15 @@ class ActionsEquipmentManager
             .bg-infobox-equipmentmanager_montage { color: #f1c40f !important; }
         </style>';
 
+        // Technician accounts (PWA only) do not get the menu "Tools" (top bar and phone menu)
+        global $user;
+        dol_include_once('/equipmentmanager/lib/pwa_access.lib.php');
+        if (!empty($user->id) && eqmUserIsTechnicianOnly($user)) {
+            $this->resprints .= '<style>
+                #mainmenutd_tools, li:has(> a[href*="/core/tools.php"]), a[href*="/core/tools.php"] { display: none !important; }
+            </style>';
+        }
+
         return 0;
     }
 

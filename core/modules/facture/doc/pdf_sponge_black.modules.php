@@ -18,9 +18,12 @@
 require_once DOL_DOCUMENT_ROOT.'/core/modules/facture/doc/pdf_sponge.modules.php';
 dol_include_once('/equipmentmanager/class/pdf_blacktext.class.php');
 dol_include_once('/equipmentmanager/class/pdf_emfooter.class.php');
+dol_include_once('/equipmentmanager/class/pdf_emlayout.trait.php');
 
 class pdf_sponge_black extends pdf_sponge
 {
+    use EqmPdfLayout;
+
     /** Setting: GiroCode (EPC QR code) next to the bank account of the transfer */
     const EPC_QR_CONST = 'EQUIPMENTMANAGER_PDF_EPC_QR';
 
@@ -41,6 +44,27 @@ class pdf_sponge_black extends pdf_sponge
     }
 
     /**
+     * Document of the core template with the layout of the module (see EqmPdfLayout)
+     */
+    public function write_file($object, $outputlangs, $srctemplatepath = '', $hidedetails = 0, $hidedesc = 0, $hideref = 0)
+    {
+        $write = function () use ($object, $outputlangs, $srctemplatepath, $hidedetails, $hidedesc, $hideref) {
+            return parent::write_file($object, $outputlangs, $srctemplatepath, $hidedetails, $hidedesc, $hideref);
+        };
+        return $this->eqmWithLayout($write, $this->marge_basse + (!getDolGlobalString('MAIN_GENERATE_DOCUMENTS_SHOW_FOOT_DETAILS') ? 12 : 22), $outputlangs);
+    }
+
+    /**
+     * Lines table of the core template, not on a page without lines
+     */
+    protected function _tableau(&$pdf, $tab_top, $tab_height, $nexY, $outputlangs, $hidetop = 0, $hidebottom = 0, $object = '', $outputlangsbis = null)
+    {
+        if (!$this->eqmPageWithoutLines($pdf)) {
+            parent::_tableau($pdf, $tab_top, $tab_height, $nexY, $outputlangs, $hidetop, $hidebottom, $object, $outputlangsbis);
+        }
+    }
+
+    /**
      * Head of the core template: black text (if wanted), bold headings "Auftraggeber" and "Objektadresse", no "Von"/"An"
      * and no frame around the recipient address; the table moves down when that address is long
      */
@@ -49,7 +73,9 @@ class pdf_sponge_black extends pdf_sponge
         $outputlangs->load('equipmentmanager@equipmentmanager');
         $black = new EqmPdfBlackText($pdf, EqmPdfBlackText::addressHeading($outputlangs, 'ObjectAddress'), $this->eqmBlackText);
         $black->plainAddressBlock($outputlangs);
-        return $black->makeRoomForAddress(parent::_pagehead($black, $object, $showaddress, $outputlangs, $outputlangsbis), $this->marge_haute, 8);
+        $head = $black->makeRoomForAddress(parent::_pagehead($black, $object, $showaddress, $outputlangs, $outputlangsbis), $this->marge_haute, 8);
+        $this->eqmTopShift = is_array($head) ? $head['top_shift'] : 0;
+        return $head;
     }
 
     /**
@@ -57,6 +83,7 @@ class pdf_sponge_black extends pdf_sponge
      */
     protected function drawTotalTable(&$pdf, $object, $deja_regle, $posy, $outputlangs, $outputlangsbis)
     {
+        $posy = $this->eqmTotalsY($pdf, $posy);
         $black = new EqmPdfBlackText($pdf, '', $this->eqmBlackText);
         return parent::drawTotalTable($black, $object, $deja_regle, $posy, $outputlangs, $outputlangsbis);
     }
@@ -68,6 +95,7 @@ class pdf_sponge_black extends pdf_sponge
      */
     protected function drawInfoTable(&$pdf, $object, $posy, $outputlangs, $outputlangsbis)
     {
+        $posy = $this->eqmTotalsY($pdf, $posy);
         if (!getDolGlobalInt(self::EPC_QR_CONST)) {
             return parent::drawInfoTable($pdf, $object, $posy, $outputlangs, $outputlangsbis);
         }
@@ -111,7 +139,11 @@ class pdf_sponge_black extends pdf_sponge
     {
         $watermark = $this->watermark;
         $this->watermark = '';
+        // Footer at its normal place, only the content ends higher
+        $marge = $this->marge_basse;
+        $this->marge_basse -= $this->eqmFooterExtra;
         $result = parent::_pagefoot($pdf, $object, $outputlangs, $hidefreetext, $heightforqrinvoice);
+        $this->marge_basse = $marge;
         $this->watermark = $watermark;
         EqmPdfFooter::drawBankLine($pdf, $outputlangs);
         if (!empty($watermark)) {

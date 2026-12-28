@@ -477,3 +477,12 @@ AcceptanceProtocolTitle=Commissioning and acceptance protocol
 
 # §13b UStG
 ReverseCharge13bMention=Reverse charge: the recipient is liable for the VAT (§ 13b UStG)
+
+# Time entry
+EqmFlatRate = Flat rate order
+EqmFlatRateHelp = No working times in the PWA. Without the check mark times are required (maintenance is always flat rate).
+EqmPwaTimeEntry = Time entry in the PWA
+EqmPwaTimeEntryHelp = How working times are recorded in the PWA. Flat rate orders (check mark on the service order) have no times.
+EqmPwaTimeBoth = Hours and time of day (choice in the PWA)
+EqmPwaTimeDuration = Hours only (duration)
+EqmPwaTimeRange = Time of day only (from – to)

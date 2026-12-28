@@ -1028,3 +1028,12 @@ AcceptanceProtocolTitle=Inbetriebnahme- und Abnahmeprotokoll
 
 # §13b UStG
 ReverseCharge13bMention=Steuerschuldnerschaft des Leistungsempfängers (§ 13b UStG)
+
+# Time entry
+EqmFlatRate = Pauschalauftrag
+EqmFlatRateHelp = Keine Arbeitszeiten in der PWA. Ohne Häkchen sind die Zeiten Pflicht (Wartungen sind immer pauschal).
+EqmPwaTimeEntry = Zeiterfassung in der PWA
+EqmPwaTimeEntryHelp = Womit in der PWA Arbeitszeiten erfasst werden. Pauschalaufträge (Häkchen am Serviceauftrag) haben keine Zeiten.
+EqmPwaTimeBoth = Stunden und Uhrzeit (Auswahl in der PWA)
+EqmPwaTimeDuration = Nur Stunden (Dauer)
+EqmPwaTimeRange = Nur Uhrzeit (von – bis)

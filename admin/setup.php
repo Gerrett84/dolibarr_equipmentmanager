@@ -55,12 +55,20 @@ $action = GETPOST('action', 'aZ09');
  */
 
 // Technician user group (PWA access without backend access to service orders/equipment)
-$technicianGroupName = 'Techniker (PWA)';
+$technicianGroupName = 'Subunternehmer (PWA)';
+if ($action == 'set_pwa_time_mode') {
+    $mode = GETPOST('pwa_time_mode', 'aZ09');
+    if (in_array($mode, array('both', 'duration', 'range'), true)) {
+        dolibarr_set_const($db, 'EQUIPMENTMANAGER_PWA_TIME_MODE', $mode, 'chaine', 0, '', $conf->entity);
+        setEventMessages($langs->trans("SetupSaved"), null, 'mesgs');
+    }
+}
+
 if ($action == 'create_technician_group') {
     require_once DOL_DOCUMENT_ROOT.'/user/class/usergroup.class.php';
 
     $group = new UserGroup($db);
-    $resGroup = $db->query("SELECT rowid FROM ".MAIN_DB_PREFIX."usergroup WHERE nom = '".$db->escape($technicianGroupName)."' AND entity IN (".getEntity('usergroup').")");
+    $resGroup = $db->query("SELECT rowid FROM ".MAIN_DB_PREFIX."usergroup WHERE nom IN ('".$db->escape($technicianGroupName)."', 'Techniker (PWA)') AND entity IN (".getEntity('usergroup').")");
     $objGroup = $resGroup ? $db->fetch_object($resGroup) : null;
     if ($objGroup) {
         $group->fetch((int) $objGroup->rowid);
@@ -238,6 +246,19 @@ if (!Equipment::isObjectAddressMigrated()) {
     print '<br>';
 }
 
+// ─── Zeiterfassung in der PWA ─────────────────────────────────────────────────
+print load_fiche_titre($langs->trans("EqmPwaTimeEntry"), '', '');
+print '<p class="opacitymedium">'.$langs->trans("EqmPwaTimeEntryHelp").'</p>';
+print '<form method="POST" action="'.$_SERVER["PHP_SELF"].'">';
+print '<input type="hidden" name="token" value="'.newToken().'"><input type="hidden" name="action" value="set_pwa_time_mode">';
+print '<select name="pwa_time_mode" class="flat minwidth300">';
+$timeMode = getDolGlobalString('EQUIPMENTMANAGER_PWA_TIME_MODE', 'both');
+foreach (array('both' => 'EqmPwaTimeBoth', 'duration' => 'EqmPwaTimeDuration', 'range' => 'EqmPwaTimeRange') as $value => $label) {
+    print '<option value="'.$value.'"'.($timeMode === $value ? ' selected' : '').'>'.$langs->trans($label).'</option>';
+}
+print '</select> <input type="submit" class="button button-save" value="'.$langs->trans("Save").'">';
+print '</form><br>';
+
 // ─── Techniker-Zugang ─────────────────────────────────────────────────────────
 print load_fiche_titre($langs->trans("TechnicianAccess"), '', '');
 print '<p class="opacitymedium">'.$langs->trans("TechnicianAccessHelp").'</p>';
@@ -245,7 +266,7 @@ print '<p class="opacitymedium">'.$langs->trans("TechnicianAccessHelp").'</p>';
 $techGroupId = 0;
 $techMembers = 0;
 $techRights = 0;
-$resTg = $db->query("SELECT rowid FROM ".MAIN_DB_PREFIX."usergroup WHERE nom = '".$db->escape($technicianGroupName)."' AND entity IN (".getEntity('usergroup').")");
+$resTg = $db->query("SELECT rowid FROM ".MAIN_DB_PREFIX."usergroup WHERE nom IN ('".$db->escape($technicianGroupName)."', 'Techniker (PWA)') AND entity IN (".getEntity('usergroup').")");
 if ($resTg && ($objTg = $db->fetch_object($resTg))) {
     $techGroupId = (int) $objTg->rowid;
     $resM = $db->query("SELECT COUNT(*) as nb FROM ".MAIN_DB_PREFIX."usergroup_user WHERE fk_usergroup = ".$techGroupId);
