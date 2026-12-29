@@ -9,6 +9,8 @@ Permission500103=Equipment löschen
 Permission500104=Serviceberichte lesen
 Permission500105=Serviceberichte erstellen/bearbeiten
 Permission500106=Serviceberichte löschen
+Permission500107=Außendienst-PWA nutzen (Techniker)
+Permission500108=Zusatzaufträge in der PWA anlegen
 
 # Menu
 Equipment=EQ
@@ -1037,3 +1039,11 @@ EqmPwaTimeEntryHelp = Womit in der PWA Arbeitszeiten erfasst werden. Pauschalauf
 EqmPwaTimeBoth = Stunden und Uhrzeit (Auswahl in der PWA)
 EqmPwaTimeDuration = Nur Stunden (Dauer)
 EqmPwaTimeRange = Nur Uhrzeit (von – bis)
+
+# Order type
+EqmOrderType=Auftragsart
+EqmOrderTypeMaintenance=Wartung
+EqmOrderTypeService=Service
+EqmOrderTypeMontage=Montage
+EqmOrderTypeNone=Bitte wählen
+EqmOrderTypeMixed=Gemischt (älterer Auftrag)

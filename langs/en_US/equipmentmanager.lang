@@ -9,6 +9,8 @@ Permission500103=Delete equipment
 Permission500104=Read service reports
 Permission500105=Create/Update service reports
 Permission500106=Delete service reports
+Permission500107=Use the field-service PWA (technician)
+Permission500108=Create follow-up service orders in the PWA
 
 # Menu
 Equipment=Equipment
@@ -486,3 +488,11 @@ EqmPwaTimeEntryHelp = How working times are recorded in the PWA. Flat rate order
 EqmPwaTimeBoth = Hours and time of day (choice in the PWA)
 EqmPwaTimeDuration = Hours only (duration)
 EqmPwaTimeRange = Time of day only (from – to)
+
+# Order type
+EqmOrderType=Order type
+EqmOrderTypeMaintenance=Maintenance
+EqmOrderTypeService=Service
+EqmOrderTypeMontage=Installation
+EqmOrderTypeNone=Please choose
+EqmOrderTypeMixed=Mixed (older order)

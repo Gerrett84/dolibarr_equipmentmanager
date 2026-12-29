@@ -113,8 +113,19 @@ if ($action == 'set_address' && $permissiontoadd) {
     exit;
 }
 
+// Order type: applies to all equipment of the order
+dol_include_once('/equipmentmanager/lib/order_type.lib.php');
+if ($action == 'set_order_type' && $permissiontoadd && $object->id > 0) {
+    if ((int) $object->statut === 0 && eqmSetOrderType($db, 'fichinter', $object->id, GETPOST('order_type', 'aZ09'))) {
+        setEventMessages($langs->trans('RecordSaved'), null, 'mesgs');
+    }
+    header("Location: ".$_SERVER["PHP_SELF"]."?id=".$object->id);
+    exit;
+}
+
 // Link equipment with type (single)
 if ($action == 'link' && $permissiontoadd && $equipment_id > 0 && in_array($link_type, array('maintenance', 'service', 'montage'))) {
+    $typeBefore = eqmOrderType($db, 'fichinter', $object->id);
     $lockedAddressId = getLockedObjectAddressId($db, $object->id);
     if ($lockedAddressId > 0) {
         $candidate = new Equipment($db);
@@ -135,6 +146,9 @@ if ($action == 'link' && $permissiontoadd && $equipment_id > 0 && in_array($link
 
     if ($db->query($sql)) {
         getLockedObjectAddressId($db, $object->id); // first equipment anchors the Objektadresse if none is set yet
+        if ($typeBefore !== 'mixed') {
+            eqmSetOrderType($db, 'fichinter', $object->id, $link_type);
+        }
         $msg = array('maintenance' => 'EquipmentLinkedMaintenance', 'montage' => 'EquipmentLinkedMontage')[$link_type] ?? 'EquipmentLinkedService';
         setEventMessages($langs->trans($msg), null, 'mesgs');
     } else {
@@ -156,6 +170,7 @@ if ($action == 'bulk_link' && $permissiontoadd && !empty($toselect) && in_array(
     $success_count = 0;
     $skip_count = 0;
     $mismatch_count = 0;
+    $typeBefore = eqmOrderType($db, 'fichinter', $object->id);
     $lockedAddressId = getLockedObjectAddressId($db, $object->id);
 
     foreach ($toselect as $eq_id) {
@@ -184,6 +199,9 @@ if ($action == 'bulk_link' && $permissiontoadd && !empty($toselect) && in_array(
 
     if ($success_count > 0) {
         getLockedObjectAddressId($db, $object->id); // anchor the Objektadresse if none is set yet
+        if ($typeBefore !== 'mixed') {
+            eqmSetOrderType($db, 'fichinter', $object->id, $link_type);
+        }
         $msg = array('maintenance' => 'EquipmentLinkedMaintenance', 'montage' => 'EquipmentLinkedMontage')[$link_type] ?? 'EquipmentLinkedService';
         setEventMessages($langs->trans($msg).' ('.$success_count.')', null, 'mesgs');
     }
@@ -270,6 +288,7 @@ if ($object->id > 0) {
     print '<div class="underbanner clearboth"></div>';
     print '</div>';
     
+    eqmPrintOrderTypeBar($db, 'fichinter', $object->id, $permissiontoadd && (int) $object->statut === 0);
     print dol_get_fiche_end();
 
     // Check for linked Commande with equipment
@@ -356,7 +375,8 @@ if ($object->id > 0) {
         // Once equipment with an Objektadresse is already linked, lock the
         // picker to that address - a service order must not mix equipment from
         // different Objektadressen (see Equipment::getObjectAddressForDocument()).
-        $lockedAddressId = getLockedObjectAddressId($db, $object->id);
+        $typeBefore = eqmOrderType($db, 'fichinter', $object->id);
+    $lockedAddressId = getLockedObjectAddressId($db, $object->id);
         if ($lockedAddressId > 0) {
             $filter_address = $lockedAddressId;
             $show_all = 1; // ignore fk_soc - the address itself is now the only relevant filter

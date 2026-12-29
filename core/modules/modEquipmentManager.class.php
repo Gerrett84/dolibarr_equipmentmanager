@@ -21,7 +21,7 @@ class modEquipmentManager extends DolibarrModules
         $this->description = "Equipment and Service Report Management";
         $this->descriptionlong = "Manage equipment (automatic doors, fire doors, hold-open systems) with service reports, checklists, and PDF export";
 
-        $this->version = '6.3.6';
+        $this->version = '6.3.7';
         $this->const_name = 'MAIN_MODULE_'.strtoupper($this->name);
         
         $this->editor_name = 'Gerrett84';
@@ -141,6 +141,14 @@ class modEquipmentManager extends DolibarrModules
         $this->rights[$r][3] = 0;
         $this->rights[$r][4] = 'pwa';
         $this->rights[$r][5] = 'use';
+
+        // Own technicians only (not subcontractors); admins always may
+        $r++;
+        $this->rights[$r][0] = $this->numero + $r;
+        $this->rights[$r][1] = 'Create follow-up service orders in the PWA';
+        $this->rights[$r][3] = 0;
+        $this->rights[$r][4] = 'pwa';
+        $this->rights[$r][5] = 'followup';
 
         // Menü Einträge
         $this->menu = array();
@@ -645,6 +653,10 @@ class modEquipmentManager extends DolibarrModules
         // "Pauschalauftrag" on service orders (no working times in the PWA)
         dol_include_once('/equipmentmanager/lib/pwa_access.lib.php');
         eqmEnsureFlatRateField($db);
+
+        // "Auftragsart" on quotes, orders and service orders
+        dol_include_once('/equipmentmanager/lib/order_type.lib.php');
+        eqmEnsureOrderTypeField($db);
 
         $this->_init(array(), $options);
 

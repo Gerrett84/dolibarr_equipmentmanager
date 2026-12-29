@@ -96,6 +96,16 @@ if ($action == 'set_address' && $permissiontoadd) {
     exit;
 }
 
+// Order type: applies to all equipment of the order
+dol_include_once('/equipmentmanager/lib/order_type.lib.php');
+if ($action == 'set_order_type' && $permissiontoadd && $object->id > 0) {
+    if ((int) $object->statut === 0 && eqmSetOrderType($db, 'commande', $object->id, GETPOST('order_type', 'aZ09'))) {
+        setEventMessages($langs->trans('RecordSaved'), null, 'mesgs');
+    }
+    header("Location: ".$_SERVER["PHP_SELF"]."?id=".$object->id);
+    exit;
+}
+
 // Link equipment
 if ($action == 'link' && $permissiontoadd && $equipment_id > 0 && in_array($link_type, array('maintenance', 'service', 'montage'))) {
     $link = new DocumentEquipmentLink($db, 'commande');
@@ -103,8 +113,12 @@ if ($action == 'link' && $permissiontoadd && $equipment_id > 0 && in_array($link
     $link->fk_equipment = $equipment_id;
     $link->link_type = $link_type;
 
+    $typeBefore = eqmOrderType($db, 'commande', $object->id);
     $result = $link->create($user);
     if ($result > 0) {
+        if ($typeBefore !== 'mixed') {
+            eqmSetOrderType($db, 'commande', $object->id, $link_type);
+        }
         $msg = array('maintenance' => 'EquipmentLinkedMaintenance', 'montage' => 'EquipmentLinkedMontage')[$link_type] ?? 'EquipmentLinkedService';
         setEventMessages($langs->trans($msg), null, 'mesgs');
     } else {
@@ -126,6 +140,8 @@ if ($action == 'bulk_link' && $permissiontoadd && !empty($toselect) && in_array(
     $skip_count = 0;
     $mismatch_count = 0;
 
+    $typeBefore = eqmOrderType($db, 'commande', $object->id);
+
     foreach ($toselect as $eq_id) {
         $link = new DocumentEquipmentLink($db, 'commande');
         $link->fk_document = $object->id;
@@ -142,6 +158,9 @@ if ($action == 'bulk_link' && $permissiontoadd && !empty($toselect) && in_array(
         }
     }
 
+    if ($success_count > 0 && $typeBefore !== 'mixed') {
+        eqmSetOrderType($db, 'commande', $object->id, $link_type);
+    }
     if ($success_count > 0) {
         $msg = array('maintenance' => 'EquipmentLinkedMaintenance', 'montage' => 'EquipmentLinkedMontage')[$link_type] ?? 'EquipmentLinkedService';
         setEventMessages($langs->trans($msg).' ('.$success_count.')', null, 'mesgs');
@@ -217,6 +236,7 @@ if ($object->id > 0) {
     print '<div class="underbanner clearboth"></div>';
     print '</div>';
 
+    eqmPrintOrderTypeBar($db, 'commande', $object->id, $permissiontoadd && (int) $object->statut === 0);
     print dol_get_fiche_end();
 
     // Check for linked Propal with equipment
@@ -573,10 +593,11 @@ if ($object->id > 0) {
 
         // Bulk action buttons
         print '<div class="center" style="margin-top: 10px;">';
+        $barType = eqmOrderType($db, 'commande', $object->id);
         print '<select name="link_type" class="flat">';
-        print '<option value="maintenance">'.$langs->trans('MaintenanceWork').'</option>';
-        print '<option value="service" selected>'.$langs->trans('ServiceWork').'</option>';
-        print '<option value="montage">'.$langs->trans('MontageWork').'</option>';
+        print '<option value="maintenance"'.($barType === 'maintenance' ? ' selected' : '').'>'.$langs->trans('MaintenanceWork').'</option>';
+        print '<option value="service"'.($barType === 'service' || !isset(eqmOrderTypes()[$barType]) ? ' selected' : '').'>'.$langs->trans('ServiceWork').'</option>';
+        print '<option value="montage"'.($barType === 'montage' ? ' selected' : '').'>'.$langs->trans('MontageWork').'</option>';
         print '</select> ';
         print '<input type="submit" class="button" value="'.$langs->trans('LinkSelected').'">';
         print '</div>';

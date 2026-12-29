@@ -671,7 +671,7 @@ class EqmOutlookCalendar
     {
         global $conf, $dolibarr_main_url_root;
 
-        $sql = "SELECT f.rowid, f.ref, f.entity, f.dateo, f.datee, f.description, f.fk_statut, s.nom AS customer";
+        $sql = "SELECT f.rowid, f.ref, f.entity, f.dateo, f.datee, f.description, f.note_public, f.fk_statut, s.nom AS customer";
         $sql .= " FROM ".MAIN_DB_PREFIX."fichinter AS f";
         $sql .= " LEFT JOIN ".MAIN_DB_PREFIX."societe AS s ON s.rowid = f.fk_soc";
         $sql .= " WHERE f.rowid = ".((int) $id)." AND f.entity IN (".getEntity('intervention').")";
@@ -752,9 +752,15 @@ class EqmOutlookCalendar
         if ($lines) {
             $h .= '<p>'.implode('<br>', $lines).'</p>';
         }
-        $desc = trim(html_entity_decode(strip_tags(str_ireplace(array('<br>', '<br/>', '<br />', '</p>'), "\n", (string) $order->description)), ENT_QUOTES, 'UTF-8'));
-        if ($desc !== '') {
-            $h .= '<p>'.nl2br(self::esc($desc)).'</p>';
+        // Short description, then the public note with the actual work text
+        $shown = array();
+        foreach (array($order->description, $order->note_public) as $text) {
+            $text = trim(html_entity_decode(strip_tags(str_ireplace(array('<br>', '<br/>', '<br />', '</p>'), "\n", (string) $text)), ENT_QUOTES, 'UTF-8'));
+            $key = preg_replace('/\s+/', ' ', $text);
+            if ($text !== '' && !in_array($key, $shown, true)) {
+                $shown[] = $key;
+                $h .= '<p>'.nl2br(self::esc($text)).'</p>';
+            }
         }
         $h .= '<p style="color:#888888;font-size:smaller">'.self::esc($out->transnoentities('OutlookEventFooter')).'</p>';
 

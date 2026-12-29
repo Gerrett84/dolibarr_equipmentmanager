@@ -281,8 +281,8 @@ class pdf_equipmentmanager extends ModelePDFFicheinter
                 $total_duration = 0;
                 $equipment_count = count($equipment_list);
 
-                // Render description as separate box BEFORE equipment sections
-                if (!empty($object->description)) {
+                // Render work text (public note, else description) as separate box BEFORE equipment sections
+                if ($this->_getWorkText($object) !== '') {
                     $curY = $this->_renderDescriptionBox($pdf, $object, $curY, $outputlangs, $default_font_size);
                 }
 
@@ -1034,6 +1034,26 @@ class pdf_equipmentmanager extends ModelePDFFicheinter
     }
 
     /**
+     * Text of the box "Beschreibung": the public note. The description field only holds a short
+     * title and is used when there is no note (also orders written before this change).
+     *
+     * @param object $object Intervention
+     * @return string Plain text
+     */
+    protected function _getWorkText($object)
+    {
+        foreach (array($object->note_public ?? '', $object->description ?? '') as $text) {
+            if (dol_textishtml((string) $text)) {
+                $text = dol_string_nohtmltag((string) $text, 0);
+            }
+            if (trim((string) $text) !== '') {
+                return trim((string) $text);
+            }
+        }
+        return '';
+    }
+
+    /**
      * Render description box as separate section
      *
      * @param TCPDF $pdf PDF object
@@ -1064,7 +1084,7 @@ class pdf_equipmentmanager extends ModelePDFFicheinter
         $pdf->SetFont('', '', $default_font_size - 1);
         $pdf->SetTextColor(0, 0, 0);
         $pdf->SetXY($leftMargin + 2, $curY + 2);
-        $pdf->MultiCell($sectionWidth - 4, 4, $outputlangs->convToOutputCharset($object->description), 0, 'L');
+        $pdf->MultiCell($sectionWidth - 4, 4, $outputlangs->convToOutputCharset($this->_getWorkText($object)), 0, 'L');
         $curY = $pdf->GetY() + 2;
 
         // Draw box around description content
