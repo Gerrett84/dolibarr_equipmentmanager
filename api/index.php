@@ -168,6 +168,15 @@ if (!empty($user->force_pass_change) && !in_array($parts[0] ?? '', array('ping',
     exit;
 }
 
+// Mandatory 2FA: after the grace period only the setup is served
+dol_include_once('/equipmentmanager/lib/pwa_access.lib.php');
+$twoFactor = eqmTwoFactorState($db, $user->id);
+if (!empty($twoFactor['overdue']) && !in_array($parts[0] ?? '', array('ping', 'change-password', 'pwa-token', 'totp2fa'), true)) {
+    http_response_code(403);
+    echo json_encode(['error' => 'Bitte zuerst 2FA einrichten', 'totp2fa_required' => true]);
+    exit;
+}
+
 // The API never writes to the session after authentication. Release the session lock
 // now: otherwise a long request (release/signature of a large order) blocks every other
 // request of the same browser - the app's ping then times out and shows "Offline".
@@ -204,7 +213,7 @@ try {
 
         case 'ping':
             dol_include_once('/equipmentmanager/lib/pwa_access.lib.php');
-            echo json_encode(['status' => 'ok', 'password_change_required' => !empty($user->force_pass_change), 'capabilities' => ['maintenance' => eqmUserCanSeeMaintenance($user), 'prices' => !empty($user->admin), 'backend' => !empty($user->admin), 'mail' => !eqmUserIsTechnicianOnly($user)]]);
+            echo json_encode(['status' => 'ok', 'password_change_required' => !empty($user->force_pass_change), 'totp2fa' => eqmTwoFactorState($db, $user->id), 'capabilities' => ['maintenance' => eqmUserCanSeeMaintenance($user), 'prices' => !empty($user->admin), 'backend' => !empty($user->admin), 'mail' => !eqmUserIsTechnicianOnly($user)]]);
             break;
 
         case 'interventions':
@@ -1196,9 +1205,17 @@ function handleChangePassword($method, $input) {
     }
 
     require_once DOL_DOCUMENT_ROOT.'/core/lib/security2.lib.php';
+    dol_include_once('/equipmentmanager/lib/pwa_access.lib.php');
+
+    if (eqmLoginThrottled($db, $user->login)) {
+        http_response_code(429);
+        echo json_encode(['error' => 'Zu viele Fehlversuche. Bitte 5 Minuten warten.']);
+        return;
+    }
 
     $login = checkLoginPassEntity($user->login, $current, (int) $user->entity > 0 ? (int) $user->entity : 1, array('dolibarr'));
     if (!$login || $login === '--bad-login-validity--' || $login !== $user->login) {
+        eqmLoginFailed($db, $user->login);
         sleep(1);
         http_response_code(403);
         echo json_encode(['error' => 'Aktuelles Passwort ist falsch']);
@@ -1236,7 +1253,9 @@ function handleTotp2fa($method, $input) {
     }
 
     $user->getrights();
-    if (!$user->hasRight('totp2fa', 'self', 'manage') && !$user->hasRight('user', 'self', 'creer') && !$user->admin) {
+    // Who is obliged to use 2FA may always set it up
+    $enforced = dol_include_once('/totp2fa/lib/totp2fa_enforce.lib.php') && totp2fa_enforce_days($db, $user->id) !== null;
+    if (!$user->hasRight('totp2fa', 'self', 'manage') && !$user->hasRight('user', 'self', 'creer') && !$user->admin && !$enforced) {
         echo json_encode(['available' => false]);
         return;
     }
@@ -1264,12 +1283,15 @@ function handleTotp2fa($method, $input) {
             echo json_encode(['error' => '2FA ist bereits aktiviert']);
             return;
         }
-        if ($found > 0) {
-            $user2fa->delete($user);
+        // An unfinished setup keeps its secret: the app may reload while the user is in
+        // the authenticator app, and the account added there must stay valid
+        if ($found > 0 && !$user2fa->getPlainSecret()) {
+            $user2fa->delete($user); // unreadable secret: start over
             $user2fa = new User2FA($db);
             $user2fa->fk_user = $user->id;
+            $found = 0;
         }
-        if ($user2fa->create($user) <= 0) {
+        if ($found <= 0 && $user2fa->create($user) <= 0) {
             http_response_code(500);
             echo json_encode(['error' => 'Geheimnis konnte nicht erzeugt werden']);
             return;
@@ -1333,8 +1355,15 @@ function handleTotp2fa($method, $input) {
             return;
         }
         require_once DOL_DOCUMENT_ROOT.'/core/lib/security2.lib.php';
+        dol_include_once('/equipmentmanager/lib/pwa_access.lib.php');
+        if (eqmLoginThrottled($db, $user->login)) {
+            http_response_code(429);
+            echo json_encode(['error' => 'Zu viele Fehlversuche. Bitte 5 Minuten warten.']);
+            return;
+        }
         $login = checkLoginPassEntity($user->login, $password, (int) $user->entity > 0 ? (int) $user->entity : 1, array('dolibarr'));
         if (!$login || $login === '--bad-login-validity--' || $login !== $user->login) {
+            eqmLoginFailed($db, $user->login);
             sleep(1);
             http_response_code(403);
             echo json_encode(['error' => 'Passwort ist falsch']);
@@ -1351,6 +1380,10 @@ function handleTotp2fa($method, $input) {
         }
         $user2fa->disable();
         $user2fa->delete($user);
+        // Switching it off (new phone) starts no second grace period
+        if (function_exists('totp2fa_enforce_expire')) {
+            totp2fa_enforce_expire($db, $user->id);
+        }
         echo json_encode(['status' => 'ok']);
         return;
     }

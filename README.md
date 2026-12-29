@@ -1,6 +1,6 @@
 # Dolibarr Equipment Manager
 
-**Version 6.3.7** | Professionelle Anlagenverwaltung mit PWA, Checklisten & Wartungsplanung
+**Version 6.3.8** | Professionelle Anlagenverwaltung mit PWA, Checklisten & Wartungsplanung
 
 [![Dolibarr](https://img.shields.io/badge/Dolibarr-16.0%2B-blue.svg)](https://www.dolibarr.org)
 [![License](https://img.shields.io/badge/license-GPL--3.0-green.svg)](LICENSE)
@@ -11,6 +11,13 @@
 -----
 
 ## Features
+
+### NEU in v6.3.8: 2FA-Pflicht, Konten nur für die App & Anmeldesperre
+
+- **2FA verpflichtend** (mit TOTP 2FA ab 1.6.0) – nach Ablauf der Frist geht in App und Backend nur noch die Einrichtung; die Einrichtung ist direkt in der PWA möglich
+- **Konten nur für die App** – für wählbare Gruppen (z. B. Subunternehmer) ist das Backend gesperrt
+- **Sperre nach Fehlversuchen** – 5 falsche Anmeldungen in 5 Minuten sperren weitere Versuche
+- **Sicherheit** – neue Sitzungs-ID bei der App-Anmeldung, „Vertrautes Gerät“ nur noch über das geheime Cookie
 
 ### NEU in v6.3.7: Zusatzauftrag, Auftragsart je Auftrag & Beschreibung aus der Anmerkung
 
@@ -442,6 +449,14 @@ chmod -R 755 equipmentmanager
 -----
 
 ## Changelog
+
+### v6.3.8 (2026-12-29)
+
+> **Update-Hinweis:** Modulordner ersetzen, das Modul einmal aus- und wieder einschalten (registriert die neuen Hooks) und auf den Geräten die PWA einmal online öffnen (Cache v99). 2FA-Pflicht und Nur-App-Konten sind nach dem Update **aus** und werden in den Einrichtungsseiten eingeschaltet.
+
+- Einstellung `EQUIPMENTMANAGER_APP_ONLY_GROUPS`, Hooks `updateSession`/`afterLogin`; Admins sind nie gesperrt
+- API antwortet nach Ablauf der 2FA-Frist mit `totp2fa_required`; Dokumentseiten ebenso gesperrt
+- Tabelle `equipmentmanager_login_fail` (wird bei Bedarf angelegt); gilt für Anmeldung, Passwortwechsel und 2FA-Abschalten in der PWA
 
 ### v6.3.7 (2026-12-29)
 
@@ -1140,6 +1155,6 @@ GPL v3 oder höher
 
 -----
 
-**Current Version:** 6.3.7
+**Current Version:** 6.3.8
 **Released:** Dezember 2026
 **Compatibility:** Dolibarr 16.0+ (getestet mit 22.x bis 24.0)

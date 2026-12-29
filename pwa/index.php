@@ -48,6 +48,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['pwa_autologin'])) {
 
     if ($username && $password) {
         require_once DOL_DOCUMENT_ROOT.'/core/lib/security2.lib.php';
+        dol_include_once('/equipmentmanager/lib/pwa_access.lib.php');
+
+        if (eqmLoginThrottled($db, $username)) {
+            header('Content-Type: application/json');
+            http_response_code(429);
+            echo json_encode(['status' => 'error', 'message' => 'Zu viele Fehlversuche. Bitte 5 Minuten warten.']);
+            exit;
+        }
 
         $login = checkLoginPassEntity($username, $password, 1, array('dolibarr'));
 
@@ -71,25 +79,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['pwa_autologin'])) {
                         if ($result > 0 && $user2fa->is_enabled) {
                             $totp2fa_required = true;
 
-                            // Check if device is trusted
-                            $trustedEnabled = getDolGlobalInt('TOTP2FA_TRUSTED_DEVICE_ENABLED', 0);
-                            if ($trustedEnabled) {
-                                $userAgent = $_SERVER['HTTP_USER_AGENT'] ?? '';
-                                $acceptLang = $_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? '';
-                                $deviceHash = hash('sha256', $userAgent . '|' . $acceptLang);
-
-                                $sql = "SELECT rowid FROM ".MAIN_DB_PREFIX."totp2fa_trusted_devices";
-                                $sql .= " WHERE fk_user = ".(int)$tmpuser->id;
-                                $sql .= " AND device_hash = '".$db->escape($deviceHash)."'";
-                                $sql .= " AND trusted_until > NOW()";
-
-                                $resql = $db->query($sql);
-                                if ($resql && $db->num_rows($resql) > 0) {
-                                    $totp2fa_verified = true;
-                                    $obj = $db->fetch_object($resql);
-                                    $db->query("UPDATE ".MAIN_DB_PREFIX."totp2fa_trusted_devices SET date_last_use = NOW() WHERE rowid = ".(int)$obj->rowid);
-                                }
-                            }
+                            // Trusted browser (secret cookie): no code needed
+                            dol_include_once('/equipmentmanager/lib/pwa_access.lib.php');
+                            $totp2fa_verified = eqmIsTrustedDevice($db, $tmpuser->id);
 
                             if (!$totp2fa_verified && !empty($totp_code)) {
                                 $totp2fa_verified = $user2fa->verifyCode($totp_code);
@@ -102,13 +94,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['pwa_autologin'])) {
                 }
 
                 if ($totp2fa_required && !$totp2fa_verified) {
+                    if ($totp_code !== '') {
+                        eqmLoginFailed($db, $username);
+                    }
                     header('Content-Type: application/json');
                     http_response_code(401);
                     echo json_encode(['status' => 'error', 'message' => '2FA-Code erforderlich', 'requires_2fa' => true]);
                     exit;
                 }
 
-                // Set Dolibarr session
+                eqmLoginSucceeded($db, $username);
+
+                // Set Dolibarr session (new id: none planted before the login survives)
+                if (session_status() === PHP_SESSION_ACTIVE) {
+                    session_regenerate_id(true);
+                }
                 $_SESSION['dol_login'] = $tmpuser->login;
                 $_SESSION['dol_authmode'] = 'dolibarr';
                 $_SESSION['dol_tz'] = $_POST['tz'] ?? '';
@@ -156,6 +156,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['pwa_autologin'])) {
             }
         }
 
+        eqmLoginFailed($db, $username);
         header('Content-Type: application/json');
         http_response_code(401);
         echo json_encode(['status' => 'error', 'message' => 'Login fehlgeschlagen']);
@@ -168,9 +169,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['pwa_autologin'])) {
 // Get trusted device info for current user
 $trustedDeviceInfo = null;
 if ($isAuthenticated && isModEnabled('totp2fa')) {
-    $userAgent = $_SERVER['HTTP_USER_AGENT'] ?? '';
-    $acceptLang = $_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? '';
-    $deviceHash = hash('sha256', $userAgent . '|' . $acceptLang);
+    dol_include_once('/equipmentmanager/lib/pwa_access.lib.php');
+    $deviceHash = eqmTrustedDeviceHash($user->id);
 
     $sql = "SELECT trusted_until, device_name, DATEDIFF(trusted_until, NOW()) as days_left FROM ".MAIN_DB_PREFIX."totp2fa_trusted_devices";
     $sql .= " WHERE fk_user = ".(int)$user->id;
@@ -2978,10 +2978,10 @@ $pwaLogoOpaque = ($pwaLogo && $pwaLogo['opaque']);
             trustedDevice: <?php echo $trustedDeviceInfo ? json_encode($trustedDeviceInfo) : 'null'; ?>
         };
     </script>
-    <script src="install.js?v=6.3.7"></script>
+    <script src="install.js?v=6.3.8"></script>
     <script src="db.js?v=6.1.8b"></script>
-    <script src="app.js?v=6.3.7"></script>
-    <script src="update.js?v=6.3.7"></script>
+    <script src="app.js?v=6.3.8"></script>
+    <script src="update.js?v=6.3.8"></script>
     <script>
         // Update hint: a few seconds after each start, if the server has a newer version
         (function () {

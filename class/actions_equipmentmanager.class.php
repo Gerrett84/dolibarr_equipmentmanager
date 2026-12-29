@@ -928,4 +928,47 @@ class ActionsEquipmentManager
         return 0;
     }
 
+    /**
+     * Every backend page: accounts for the app only get nothing but a link to the app
+     *
+     * @return int 0
+     */
+    public function updateSession($parameters, &$object, &$action, $hookmanager)
+    {
+        global $user;
+
+        dol_include_once('/equipmentmanager/lib/pwa_access.lib.php');
+        // The executed file, not PHP_SELF: that one can be extended by the URL
+        $isLogout = realpath((string) ($_SERVER['SCRIPT_FILENAME'] ?? '')) === realpath(DOL_DOCUMENT_ROOT.'/user/logout.php');
+        if (!eqmUserIsAppOnly($this->db, $user) || $isLogout) {
+            return 0;
+        }
+        $app = dol_buildpath('/equipmentmanager/pwa/index.php', 1);
+        $logout = DOL_URL_ROOT.'/user/logout.php?token='.newToken();
+        http_response_code(403);
+        header('Content-Type: text/html; charset=utf-8');
+        print '<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Nur App</title></head>';
+        print '<body style="font-family:sans-serif;text-align:center;padding:40px 16px;">';
+        print '<h2>Dieses Konto ist nur für die App</h2>';
+        print '<p><a href="'.dol_escape_htmltag($app).'">Zur App</a></p>';
+        print '<p><a href="'.dol_escape_htmltag($logout).'">Abmelden</a></p>';
+        print '</body></html>';
+        exit;
+    }
+
+    /**
+     * The page rendered by the login request itself does not run updateSession
+     *
+     * @return int 0
+     */
+    public function afterLogin($parameters, &$object, &$action, $hookmanager)
+    {
+        dol_include_once('/equipmentmanager/lib/pwa_access.lib.php');
+        if (eqmUserIsAppOnly($this->db, $object)) {
+            $this->db->commit();
+            header('Location: '.DOL_URL_ROOT.'/index.php');
+            exit;
+        }
+        return 0;
+    }
 }
