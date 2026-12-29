@@ -691,6 +691,13 @@ class ServiceReportApp {
 
                     // Real 200 — authenticated and online
                     this._applyCapabilities(data.capabilities);
+                    if (data.password_change_required) {
+                        // No sync before the password is changed; queued changes stay on the device
+                        this.isOnline = true;
+                        this.updateOnlineStatus();
+                        this._requirePasswordChange();
+                        return true;
+                    }
                     await this._goOnline(silent, skipAutoSync);
                     return true;
                 }
@@ -805,6 +812,85 @@ class ServiceReportApp {
                 }
             }
         } catch (e) { /* best effort: session login still works */ }
+    }
+
+    // "Change password at next login" (user card in Dolibarr): blocks the app until done
+    _requirePasswordChange() {
+        this.passwordChangeRequired = true;
+        if (document.getElementById('forcePasswordScreen')) return;
+        const screen = document.createElement('div');
+        screen.id = 'forcePasswordScreen';
+        screen.style.cssText = 'position:fixed;inset:0;z-index:10000;overflow:auto;padding:24px 16px;';
+        screen.style.background = getComputedStyle(document.body).backgroundColor;
+        const field = (id, label, autocomplete) =>
+            `<div class="form-group" style="margin-bottom:12px;"><label class="form-label" for="${id}">${label}</label>` +
+            `<input type="password" class="form-input" id="${id}" autocomplete="${autocomplete}" required></div>`;
+        screen.innerHTML = `
+            <div class="card" style="max-width:420px;margin:0 auto;padding:20px;">
+                <h3 style="margin-top:0;">🔑 Neues Passwort festlegen</h3>
+                <p style="font-size:14px;">Dein Passwort muss geändert werden, bevor du weiterarbeiten kannst.</p>
+                <form id="forcePasswordForm">
+                    ${field('fpCurrent', 'Aktuelles Passwort', 'current-password')}
+                    ${field('fpNew', 'Neues Passwort', 'new-password')}
+                    ${field('fpRepeat', 'Neues Passwort wiederholen', 'new-password')}
+                    <p id="fpHint" style="font-size:13px;opacity:.7;"></p>
+                    <p id="fpError" style="color:#d32f2f;font-size:14px;"></p>
+                    <button type="submit" class="btn btn-primary btn-block" id="fpSubmit" style="width:100%;">Passwort ändern</button>
+                </form>
+                <button type="button" id="fpLogout" style="margin-top:14px;width:100%;background:none;border:0;text-decoration:underline;color:inherit;cursor:pointer;">Abmelden</button>
+            </div>`;
+        document.body.appendChild(screen);
+
+        const request = (route, options = {}) => fetch(CONFIG.apiBase + '?route=' + route, {
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json', ...(this.pwaToken ? { 'X-PWA-Token': this.pwaToken } : {}) },
+            ...options
+        });
+        request('change-password').then(r => r.json()).then(policy => {
+            document.getElementById('fpHint').textContent = policy.hint || '';
+        }).catch(() => { /* the server validates anyway */ });
+
+        document.getElementById('forcePasswordForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const error = document.getElementById('fpError');
+            const button = document.getElementById('fpSubmit');
+            const current = document.getElementById('fpCurrent').value;
+            const next = document.getElementById('fpNew').value;
+            error.textContent = '';
+            if (next !== document.getElementById('fpRepeat').value) {
+                error.textContent = 'Die neuen Passwörter stimmen nicht überein.';
+                return;
+            }
+            button.disabled = true;
+            try {
+                const response = await request('change-password', {
+                    method: 'POST',
+                    body: JSON.stringify({ current_password: current, new_password: next })
+                });
+                const result = await response.json().catch(() => ({}));
+                if (response.ok && result.status === 'ok') {
+                    this.passwordChangeRequired = false;
+                    screen.remove();
+                    this.showToast('Passwort wurde geändert');
+                    this.isOnline = false; // force _goOnline to sync and reload the list
+                    await this.checkConnectivity(true);
+                    return;
+                }
+                error.textContent = result.error || 'Passwort konnte nicht geändert werden';
+            } catch (err) {
+                error.textContent = 'Keine Verbindung zum Server';
+            }
+            button.disabled = false;
+        });
+
+        document.getElementById('fpLogout').addEventListener('click', async () => {
+            try { await request('pwa-logout', { method: 'POST' }); } catch (e) { /* ignore */ }
+            try {
+                await offlineDB.removeMeta('pwa_token');
+                await offlineDB.removeMeta('auth');
+            } catch (e) { /* ignore */ }
+            window.location.reload();
+        });
     }
 
     showView(viewId, title = null) {
@@ -1031,6 +1117,10 @@ class ServiceReportApp {
                     if (refreshed) {
                         return this.apiCall(endpoint, { ...options, _authRetried: true });
                     }
+                }
+
+                if (response.status === 403 && text.includes('password_change_required')) {
+                    this._requirePasswordChange();
                 }
 
                 throw new Error(`HTTP ${response.status}`);
@@ -1268,7 +1358,7 @@ class ServiceReportApp {
 
     _interventionsSignature(list) {
         return JSON.stringify((list || []).map(i => [i.id, i.ref, i.status, i.signed_status,
-            i.date_start, i.date_end, i.date_signed, i.description, i.primary_type, i.maintenance_status]));
+            i.date_start, i.date_end, i.date_signed, i.description, i.note_public, i.primary_type, i.maintenance_status]));
     }
 
     // Refresh the order overview in the background (new orders, release/reopen done in
@@ -1436,7 +1526,10 @@ class ServiceReportApp {
 
         card.innerHTML = `
             <div class="card-header">
-                <h3 class="card-title">${this.escapeHtml(intervention.ref || 'Intervention')}</h3>
+                <div style="min-width:0;flex:1;">
+                    <h3 class="card-title">${this.escapeHtml(intervention.ref || 'Intervention')}</h3>
+                    ${(intervention.description || '').trim() ? `<p class="card-short-desc" style="margin:2px 0 0;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${this.escapeHtml(intervention.description.trim().replace(/\s+/g, ' '))}</p>` : ''}
+                </div>
                 ${typeBadgeHtml || ''}
             </div>
             <div class="card-body" style="padding-top:10px;padding-bottom:10px;">
@@ -1500,6 +1593,8 @@ class ServiceReportApp {
                         this.currentIntervention.description = fullData.intervention.description;
                         // Time rules may have changed (check mark, setup, linked equipment)
                         this.currentIntervention.flat_rate = fullData.intervention.flat_rate;
+                        this.currentIntervention.order_type = fullData.intervention.order_type;
+                        this.currentIntervention.may_followup = fullData.intervention.may_followup;
                         this.currentIntervention.time_mode = fullData.intervention.time_mode;
                     }
                     equipment = fullData.equipment || [];
@@ -1630,6 +1725,17 @@ class ServiceReportApp {
             btnContainer.appendChild(generalBtn);
 
             listEl.appendChild(btnContainer);
+
+            // Also on released orders: the additional work often shows up at the end
+            if (intervention.may_followup) {
+                const followBtn = document.createElement('div');
+                followBtn.id = 'btnFollowUp';
+                followBtn.className = 'add-equipment-btn';
+                followBtn.style.marginBottom = '12px';
+                followBtn.innerHTML = '<span>🧾</span> Zusatzauftrag';
+                followBtn.addEventListener('click', () => this.showFollowUpForm());
+                listEl.appendChild(followBtn);
+            }
 
             if (equipment.length === 0) {
                 const emptyState = document.createElement('div');
@@ -3119,6 +3225,7 @@ class ServiceReportApp {
 
     // Sync data with server
     async syncData() {
+        if (this.passwordChangeRequired) return;
         if (!this.isOnline) {
             this.showToast('Offline - Sync nicht möglich');
             return;
@@ -3190,6 +3297,12 @@ class ServiceReportApp {
                     if (result.status === 'ok' || result.status === 'partial') {
                         syncedCount += changes.length;
                     }
+                }
+
+                // Rejected because a password change is due: keep the queue for later
+                if (this.passwordChangeRequired) {
+                    this.updateOnlineStatus();
+                    return;
                 }
 
                 // Clear queue
@@ -3867,8 +3980,13 @@ class ServiceReportApp {
 
     // Equipment modal
     async showEquipmentModal() {
+        document.querySelector('#equipmentModal .modal-header h3').textContent = 'Anlage hinzufügen';
         document.getElementById('equipmentModal').classList.add('show');
         document.getElementById('equipmentModalFooter').style.display = 'none';
+        document.querySelectorAll('#equipmentModalFooter button').forEach(b => {
+            b.style.display = '';
+            b.textContent = { service: 'Service', maintenance: 'Wartung', montage: 'Montage' }[(b.getAttribute('onclick') || '').match(/'(\w+)'/)?.[1]] || b.textContent;
+        });
         this.selectedEquipment = []; // Reset selection
         this.availableEquipmentData = []; // Store equipment data for multi-select
 
@@ -3957,6 +4075,7 @@ class ServiceReportApp {
                         <p>Keine weiteren Anlagen an dieser Objektadresse verfügbar</p>
                     </div>`;
                 addNewButton();
+                this.applyOrderType();
                 return;
             }
 
@@ -4058,6 +4177,7 @@ class ServiceReportApp {
                 });
             });
             addNewButton();
+            this.applyOrderType();
 
         } catch (err) {
             console.error('Failed to load available equipment:', err);
@@ -4210,6 +4330,93 @@ class ServiceReportApp {
         }
     }
 
+    // The order type belongs to the whole order and is not changed in the PWA: once it is set,
+    // the add dialog only shows it and offers "add". Without one (no equipment yet, nothing set
+    // by the office) the first added equipment decides, as before.
+    applyOrderType() {
+        const order = this.currentIntervention;
+        const modal = document.getElementById('equipmentModal');
+        const list = document.getElementById('availableEquipmentList');
+        const names = { service: 'Service', maintenance: 'Wartung', montage: 'Montage' };
+        if (!order || !names[order.order_type] || document.getElementById('newEquipmentForm')) return;
+        if (!document.getElementById('orderTypeBar')) {
+            const bar = document.createElement('div');
+            bar.id = 'orderTypeBar';
+            bar.style.cssText = 'margin-bottom:10px;font-size:13px;color:var(--text-muted);';
+            bar.innerHTML = `Auftragsart: <strong>${names[order.order_type]}</strong>`;
+            list.prepend(bar);
+        }
+        modal.querySelectorAll('button[data-type], #equipmentModalFooter button').forEach(b => {
+            const type = b.dataset.type || (b.getAttribute('onclick') || '').match(/'(\w+)'/)?.[1];
+            b.style.display = type === order.order_type ? '' : 'none';
+            if (type === order.order_type) b.textContent = b.closest('#newEquipmentNote') ? 'Zum Auftrag hinzufügen' : '➕ Hinzufügen';
+        });
+    }
+
+    // Additional work which was not ordered gets its own service order
+    async showFollowUpForm() {
+        const source = this.currentIntervention;
+        document.getElementById('equipmentModal').classList.add('show');
+        document.getElementById('equipmentModalFooter').style.display = 'none';
+        const list = document.getElementById('availableEquipmentList');
+        document.querySelector('#equipmentModal .modal-header h3').textContent = 'Zusatzauftrag';
+        list.innerHTML = '<div class="loading"><div class="spinner"></div><p>Lade...</p></div>';
+        let data;
+        try {
+            data = await this.apiCall(`followup-order/${source.id}`);
+        } catch (err) {
+            list.innerHTML = '<div class="empty-state" style="padding:20px 0;"><p>Ein Zusatzauftrag kann nur mit Verbindung angelegt werden.</p></div>';
+            return;
+        }
+        const requestId = Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+        const field = (id, label, html) => `<div class="form-group"><label class="form-label" for="${id}">${label} <span style="color:#d32f2f;">*</span></label>${html}</div>`;
+        list.innerHTML = `
+            <form id="followUpForm" novalidate>
+                <h3 style="margin:0 0 8px;">Zu ${this.escapeHtml(data.source_ref)}</h3>
+                <p style="font-size:13px;color:var(--text-muted);">Für Arbeiten, die nicht beauftragt waren. Kunde, Objekt und Termin werden übernommen.</p>
+                ${field('fuType', 'Auftragsart', '<select class="form-input" id="fuType"><option value="service">Service</option><option value="maintenance">Wartung</option><option value="montage">Montage</option></select>')}
+                ${field('fuShort', 'Kurzbeschreibung', '<input type="text" class="form-input" id="fuShort" maxlength="250" placeholder="z. B. Störung">')}
+                ${field('fuText', 'Beschreibung', '<textarea class="form-input" id="fuText" rows="5" placeholder="Was ist zu tun? Steht so im Servicebericht."></textarea>')}
+                <div class="form-group"><span class="form-label">Anlagen</span>
+                    ${data.equipment.map(eq => `<label style="display:flex;gap:8px;align-items:flex-start;padding:6px 0;"><input type="checkbox" name="fuEq" value="${eq.id}">
+                        <span><strong>${this.escapeHtml(eq.ref)}</strong> ${this.escapeHtml(eq.label || '')}${eq.location ? '<br><small>' + this.escapeHtml(eq.location) + '</small>' : ''}</span></label>`).join('') || '<p>Keine Anlagen an dieser Objektadresse.</p>'}
+                </div>
+                <button type="submit" class="btn btn-primary" style="width:100%;">Zusatzauftrag anlegen</button>
+            </form>`;
+        list.scrollTop = 0;
+        const form = document.getElementById('followUpForm');
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const value = id => document.getElementById(id).value.trim();
+            if (!value('fuShort') || !value('fuText')) {
+                this.showToast('Bitte Kurzbeschreibung und Beschreibung ausfüllen');
+                return;
+            }
+            const submit = form.querySelector('button[type="submit"]');
+            submit.disabled = true;
+            try {
+                const result = await this.apiCall('followup-order', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        intervention_id: source.id,
+                        request_id: requestId,
+                        type: value('fuType'),
+                        description: value('fuShort'),
+                        note_public: value('fuText'),
+                        equipment_ids: Array.from(form.querySelectorAll('input[name="fuEq"]:checked')).map(c => parseInt(c.value))
+                    })
+                });
+                this.closeEquipmentModal();
+                this.showToast(`Zusatzauftrag ${result.ref} angelegt – er steht in der Auftragsliste`, 6000);
+                this.refreshInterventionsSilently();
+            } catch (err) {
+                console.error('Failed to create follow-up order:', err);
+                submit.disabled = false;
+                this.showToast('Zusatzauftrag konnte nicht angelegt werden (Verbindung nötig)', 6000);
+            }
+        });
+    }
+
     closeEquipmentModal() {
         document.getElementById('equipmentModal').classList.remove('show');
         document.getElementById('equipmentModalFooter').style.display = 'none';
@@ -4254,6 +4461,7 @@ class ServiceReportApp {
     }
 
     async linkEquipment(equipmentId, linkType, equipmentData = null, batchMode = false) {
+        if (!this.currentIntervention.order_type) this.currentIntervention.order_type = linkType;
         if (this.isOnline) {
             try {
                 await this.apiCall('link-equipment', {
@@ -4989,20 +5197,27 @@ class ServiceReportApp {
         terminSec.appendChild(terminVal);
         body.appendChild(terminSec);
 
-        // Beschreibung
-        if (intervention.description) {
+        // Die öffentliche Anmerkung ist der Text "Beschreibung" (wie im Servicebericht).
+        // Das Feld Beschreibung ist nur die Kurzbeschreibung bzw. Rückfall ohne Anmerkung.
+        const note = (intervention.note_public || '').trim();
+        const short = (intervention.description || '').trim();
+        const sameText = (a, b) => a.replace(/\s+/g, ' ') === b.replace(/\s+/g, ' ');
+        const texts = [];
+        if (note && short && !sameText(note, short)) texts.push(['Kurzbeschreibung', short]);
+        if (note || short) texts.push(['Beschreibung', note || short]);
+        texts.forEach(([title, text]) => {
             const sec = document.createElement('div');
             sec.className = 'info-collapse-section';
             const lbl = document.createElement('div');
             lbl.className = 'info-collapse-label';
-            lbl.textContent = 'Beschreibung';
+            lbl.textContent = title;
             const val = document.createElement('div');
             val.className = 'info-collapse-value';
-            val.innerHTML = this.escapeHtml(intervention.description).replace(/\n/g, '<br>');
+            val.innerHTML = this.escapeHtml(text).replace(/\n/g, '<br>');
             sec.appendChild(lbl);
             sec.appendChild(val);
             body.appendChild(sec);
-        }
+        });
 
         // Interne Anmerkung (note_private)
         if (intervention.note_private) {
@@ -5014,21 +5229,6 @@ class ServiceReportApp {
             const val = document.createElement('div');
             val.className = 'info-collapse-value';
             val.innerHTML = this.escapeHtml(intervention.note_private).replace(/\n/g, '<br>');
-            sec.appendChild(lbl);
-            sec.appendChild(val);
-            body.appendChild(sec);
-        }
-
-        // Öffentliche Anmerkung (note_public)
-        if (intervention.note_public) {
-            const sec = document.createElement('div');
-            sec.className = 'info-collapse-section';
-            const lbl = document.createElement('div');
-            lbl.className = 'info-collapse-label';
-            lbl.textContent = 'Öffentliche Anmerkung';
-            const val = document.createElement('div');
-            val.className = 'info-collapse-value';
-            val.innerHTML = this.escapeHtml(intervention.note_public).replace(/\n/g, '<br>');
             sec.appendChild(lbl);
             sec.appendChild(val);
             body.appendChild(sec);

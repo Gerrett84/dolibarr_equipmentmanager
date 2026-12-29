@@ -160,6 +160,14 @@ if (!empty($_GET['route'])) {
 
 $parts = explode('/', $endpoint);
 
+// "Change password at next login": Dolibarr enforces this in main.inc.php only for logged-in
+// pages, which the API skips (NOLOGIN). Until the password is changed, nothing else is served.
+if (!empty($user->force_pass_change) && !in_array($parts[0] ?? '', array('ping', 'change-password', 'pwa-token'), true)) {
+    http_response_code(403);
+    echo json_encode(['error' => 'Bitte zuerst das Passwort ändern', 'password_change_required' => true]);
+    exit;
+}
+
 // The API never writes to the session after authentication. Release the session lock
 // now: otherwise a long request (release/signature of a large order) blocks every other
 // request of the same browser - the app's ping then times out and shows "Offline".
@@ -196,7 +204,7 @@ try {
 
         case 'ping':
             dol_include_once('/equipmentmanager/lib/pwa_access.lib.php');
-            echo json_encode(['status' => 'ok', 'capabilities' => ['maintenance' => eqmUserCanSeeMaintenance($user), 'prices' => !empty($user->admin), 'backend' => !empty($user->admin), 'mail' => !eqmUserIsTechnicianOnly($user)]]);
+            echo json_encode(['status' => 'ok', 'password_change_required' => !empty($user->force_pass_change), 'capabilities' => ['maintenance' => eqmUserCanSeeMaintenance($user), 'prices' => !empty($user->admin), 'backend' => !empty($user->admin), 'mail' => !eqmUserIsTechnicianOnly($user)]]);
             break;
 
         case 'interventions':
@@ -233,6 +241,10 @@ try {
 
         case 'new-equipment':
             handleNewEquipment($method, $parts, $input);
+            break;
+
+        case 'followup-order':
+            handleFollowUpOrder($method, $parts, $input);
             break;
 
         case 'link-equipment':
@@ -407,6 +419,8 @@ function handleInterventions($method, $parts, $input) {
             'date_end' => $obj->datee,
             'duration' => (int)$obj->duree,
             'flat_rate' => eqmOrderIsFlatRate($db, $obj->rowid),
+            'order_type' => eqmApiOrderType($obj->rowid),
+            'may_followup' => eqmUserMayCreateFollowUp($user),
             'time_mode' => eqmPwaTimeMode(),
             'status' => (int)$obj->status,
             'signed_status' => eqmEffectiveSignedStatus($obj->status, $obj->signed_status),
@@ -1109,6 +1123,8 @@ function handleIntervention($method, $parts, $input) {
             'date_end' => $fichinter->datee,
             'duration' => (int)$fichinter->duree,
             'flat_rate' => eqmOrderIsFlatRate($db, $fichinter->id),
+            'order_type' => eqmApiOrderType($fichinter->id),
+            'may_followup' => eqmUserMayCreateFollowUp($user),
             'time_mode' => eqmPwaTimeMode(),
             'status' => (int)$fichinter->statut,
             'description' => $fichinter->description,
@@ -2669,6 +2685,13 @@ function handleLinkEquipment($method, $parts, $input) {
         return;
     }
 
+    // The type belongs to the whole order; older orders with different types keep them
+    dol_include_once('/equipmentmanager/lib/order_type.lib.php');
+    $typeBefore = eqmOrderType($db, 'fichinter', $intervention_id);
+    if ($typeBefore !== '' && $typeBefore !== 'mixed') {
+        $link_type = $typeBefore; // the PWA cannot change the type of an order
+    }
+
     $sql = "INSERT INTO ".MAIN_DB_PREFIX."equipmentmanager_intervention_link";
     $sql .= " (fk_intervention, fk_equipment, link_type, date_creation, fk_user_creat)";
     $sql .= " VALUES (";
@@ -2682,6 +2705,9 @@ function handleLinkEquipment($method, $parts, $input) {
     $resql = $db->query($sql);
 
     if ($resql) {
+        if ($typeBefore !== 'mixed') {
+            eqmSetOrderType($db, 'fichinter', $intervention_id, $link_type);
+        }
         dol_include_once('/equipmentmanager/lib/new_equipment.lib.php');
         eqmWriteNewEquipmentPdf($db, $intervention_id);
         echo json_encode([
@@ -2703,6 +2729,188 @@ function handleLinkEquipment($method, $parts, $input) {
             dol_syslog('API error: '.$db->lasterror(), LOG_ERR); echo json_encode(['error' => 'Database error']);
         }
     }
+}
+
+/** Order type of a service order ('', 'mixed' or the type) */
+function eqmApiOrderType($interventionId)
+{
+    global $db;
+    dol_include_once('/equipmentmanager/lib/order_type.lib.php');
+    return eqmOrderType($db, 'fichinter', (int) $interventionId);
+}
+
+/**
+ * GET  /followup-order/{id} - equipment at the Objektadresse of the order
+ * POST /followup-order      - additional work: a new draft order (the office adds the prices and
+ *                             invoices it) and from it the service order with the same customer,
+ *                             address, contacts and date, the current user as technician
+ */
+function handleFollowUpOrder($method, $parts, $input)
+{
+    global $db, $user, $langs, $conf;
+
+    dol_include_once('/equipmentmanager/lib/pwa_access.lib.php');
+    if (!eqmUserMayCreateFollowUp($user)) denyAccess();
+    $sourceId = (int) ($method === 'POST' ? ($input['intervention_id'] ?? 0) : ($parts[1] ?? 0));
+    if (!$sourceId || !eqmUserCanAccessIntervention($db, $user, $sourceId)) denyAccess();
+
+    require_once DOL_DOCUMENT_ROOT.'/fichinter/class/fichinter.class.php';
+    dol_include_once('/equipmentmanager/class/equipment.class.php');
+    dol_include_once('/equipmentmanager/lib/order_type.lib.php');
+
+    $source = new Fichinter($db);
+    if ($source->fetch($sourceId) <= 0) {
+        http_response_code(404);
+        echo json_encode(['error' => 'Intervention not found']);
+        return;
+    }
+    $addressId = (int) Equipment::getInterventionAddressId($db, $sourceId);
+
+    $equipment = [];
+    if ($addressId > 0) {
+        $res = $db->query("SELECT rowid, equipment_number, label, location_note FROM ".MAIN_DB_PREFIX."equipmentmanager_equipment"
+            ." WHERE fk_address = ".$addressId." AND entity IN (".getEntity('equipmentmanager').") ORDER BY equipment_number");
+        while ($res && ($o = $db->fetch_object($res))) {
+            $equipment[(int) $o->rowid] = ['id' => (int) $o->rowid, 'ref' => $o->equipment_number, 'label' => $o->label, 'location' => $o->location_note];
+        }
+    }
+
+    if ($method !== 'POST') {
+        echo json_encode(['status' => 'ok', 'source_ref' => $source->ref, 'equipment' => array_values($equipment)]);
+        return;
+    }
+
+    $type = (string) ($input['type'] ?? '');
+    $short = trim(strip_tags((string) ($input['description'] ?? '')));
+    $text = trim(strip_tags((string) ($input['note_public'] ?? '')));
+    if (!isset(eqmOrderTypes()[$type]) || $short === '' || $text === '') {
+        http_response_code(400);
+        echo json_encode(['error' => 'Auftragsart, Kurzbeschreibung und Beschreibung sind nötig']);
+        return;
+    }
+    $selected = array_values(array_unique(array_map('intval', (array) ($input['equipment_ids'] ?? []))));
+    foreach ($selected as $eqId) {
+        if (!isset($equipment[$eqId])) {
+            http_response_code(409);
+            echo json_encode(['error' => 'Equipment does not belong to the Objektadresse of this service order']);
+            return;
+        }
+    }
+
+    // A repeated request (double tap, lost answer) returns the order already created
+    $marker = 'PWA-Zusatzauftrag '.preg_replace('/[^a-z0-9]/i', '', (string) ($input['request_id'] ?? ''));
+    if (strlen($marker) > 24) {
+        $res = $db->query("SELECT rowid, ref FROM ".MAIN_DB_PREFIX."fichinter WHERE import_key = '".$db->escape(substr(md5($marker), 0, 14))."'");
+        if ($res && ($o = $db->fetch_object($res))) {
+            echo json_encode(['status' => 'ok', 'id' => (int) $o->rowid, 'ref' => $o->ref]);
+            return;
+        }
+    }
+
+    // Releasing and reopening gives both documents their final number. Technicians have no
+    // backend rights for that, so it is done with these two rights for this request only.
+    $actor = new User($db);
+    $actor->fetch($user->id);
+    $actor->loadRights();
+    $actor->rights->commande = (object) array('creer' => 1, 'order_advance' => (object) array('validate' => 1));
+    $actor->rights->ficheinter = (object) array('lire' => 1, 'creer' => 1, 'ficheinter_advance' => (object) array('validate' => 1));
+
+    $db->begin();
+
+    // As in the office: first the order, then the service order made from it
+    require_once DOL_DOCUMENT_ROOT.'/commande/class/commande.class.php';
+    $note = 'Zusatzauftrag zu '.$source->ref.', in der PWA angelegt von '.$user->getFullName($langs)
+        .'. Vor der Abrechnung prüfen (Anfahrt nicht doppelt berechnen).';
+    $order = new Commande($db);
+    $order->socid = $source->socid;
+    $order->fk_project = $source->fk_project;
+    $order->date = dol_now();
+    $order->note_public = $text;
+    $order->note_private = $short."\n".$note;
+    $order->array_options = array('options_'.EQM_ORDER_TYPE_FIELD => $type);
+    if ($addressId > 0) {
+        $order->array_options['options_'.Equipment::DOC_ADDRESS_FIELD] = $addressId;
+    }
+    if ($order->create($user) <= 0) {
+        $db->rollback();
+        dol_syslog('followup-order (order): '.$order->error.' '.$db->lasterror(), LOG_ERR);
+        http_response_code(500);
+        echo json_encode(['error' => 'Zusatzauftrag konnte nicht angelegt werden']);
+        return;
+    }
+    $orderId = (int) $order->id;
+    // Released only for the number; it goes back to draft for the office to add the prices
+    $order->fetch($orderId);
+    if ($order->valid($actor) <= 0 || $order->setDraft($actor) <= 0) {
+        $db->rollback();
+        dol_syslog('followup-order (number of order): '.$order->error.' '.$db->lasterror(), LOG_ERR);
+        http_response_code(500);
+        echo json_encode(['error' => 'Zusatzauftrag konnte nicht angelegt werden']);
+        return;
+    }
+
+    $new = new Fichinter($db);
+    $new->socid = $source->socid;
+    $new->fk_project = $source->fk_project;
+    $new->entity = $conf->entity;
+    $new->description = dol_trunc($short, 250, 'right', 'UTF-8', 1);
+    $new->note_public = $text;
+    $new->note_private = $note;
+    $new->model_pdf = 'equipmentmanager';
+    $ok = $new->create($user) > 0;
+    $newId = (int) $new->id;
+
+    // Same date as the order it was created from
+    if ($ok) {
+        $db->query("UPDATE ".MAIN_DB_PREFIX."fichinter AS n, ".MAIN_DB_PREFIX."fichinter AS s SET n.dateo = COALESCE(s.dateo, NOW()), n.datee = s.datee,"
+            ." n.import_key = '".$db->escape(substr(md5($marker), 0, 14))."' WHERE n.rowid = ".$newId." AND s.rowid = ".$sourceId);
+        if ($addressId > 0) {
+            $ok = Equipment::setInterventionAddressId($db, $newId, $addressId, $user);
+        }
+    }
+    if ($ok) {
+        foreach ((array) $source->liste_contact(-1, 'external') as $contact) {
+            $new->add_contact($contact['id'], $contact['code'], 'external');
+        }
+        $ok = $new->add_contact($user->id, 'INTERVENING', 'internal') >= 0;
+    }
+    if ($ok) {
+        $ok = $new->add_object_linked('commande', $orderId) > 0;
+        $new->add_object_linked('fichinter', $sourceId);
+        foreach ($selected as $eqId) {
+            $ok = $ok && $db->query("INSERT INTO ".MAIN_DB_PREFIX."equipmentmanager_intervention_link"
+                ." (fk_intervention, fk_equipment, link_type, date_creation, fk_user_creat)"
+                ." VALUES (".$newId.", ".$eqId.", '".$db->escape($type)."', '".$db->idate(dol_now())."', ".((int) $user->id).")");
+            $ok = $ok && $db->query("INSERT INTO ".MAIN_DB_PREFIX."equipmentmanager_commande_equipment"
+                ." (fk_commande, fk_equipment, link_type, date_creation, fk_user_creat)"
+                ." VALUES (".$orderId.", ".$eqId.", '".$db->escape($type)."', '".$db->idate(dol_now())."', ".((int) $user->id).")");
+        }
+    }
+    if ($ok) {
+        $ok = eqmSetOrderType($db, 'fichinter', $newId, $type);
+    }
+    // Same for the service order: final number, then open for the technician
+    if ($ok) {
+        $new->fetch($newId);
+        $new->fetch_thirdparty();
+        $ok = $new->setValid($actor) > 0 && $new->setDraft($actor) > 0;
+        if ($ok) {
+            $new->fetch($newId);
+        }
+    }
+    if (!$ok) {
+        $db->rollback();
+        dol_syslog('followup-order: '.$new->error.' '.$db->lasterror(), LOG_ERR);
+        http_response_code(500);
+        echo json_encode(['error' => 'Zusatzauftrag konnte nicht angelegt werden']);
+        return;
+    }
+    $db->commit();
+
+    dol_include_once('/equipmentmanager/class/outlookcalendar.class.php');
+    EqmOutlookCalendar::queue($db, $newId);
+
+    echo json_encode(['status' => 'ok', 'id' => $newId, 'ref' => $new->ref]);
 }
 
 /**

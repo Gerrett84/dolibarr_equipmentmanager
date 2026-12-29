@@ -152,6 +152,8 @@ if ($action == 'create_orders' && $confirm == 'yes') {
                     $fichinter->add_object_linked('contrat', $first_contract_id);
                 }
 
+                dol_include_once('/equipmentmanager/lib/order_type.lib.php');
+
                 // Link equipment to intervention
                 foreach ($data['equipment'] as $eq) {
                     $sql_link = "INSERT INTO ".MAIN_DB_PREFIX."equipmentmanager_intervention_link";
@@ -159,6 +161,7 @@ if ($action == 'create_orders' && $confirm == 'yes') {
                     $sql_link .= " VALUES (".(int)$fichinter->id.", ".(int)$eq->rowid.", 'maintenance', NOW())";
                     $db->query($sql_link);
                 }
+                eqmSetOrderType($db, 'fichinter', $fichinter->id, 'maintenance');
 
                 $created_orders[] = array(
                     'ref' => $fichinter->ref,

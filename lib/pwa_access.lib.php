@@ -360,6 +360,18 @@ function eqmUserIsTechnicianOnly($user)
 }
 
 /**
+ * May the user create a follow-up service order in the PWA? Admins and users with the right
+ * (own technicians); subcontractors ask the office.
+ *
+ * @param User $user User (rights loaded)
+ * @return bool
+ */
+function eqmUserMayCreateFollowUp($user)
+{
+    return !empty($user->admin) || $user->hasRight('equipmentmanager', 'pwa', 'followup');
+}
+
+/**
  * How the PWA records working time (module setup): 'duration' (hours), 'range' (from - to) or 'both'
  *
  * @return string
