@@ -21,7 +21,7 @@ class modEquipmentManager extends DolibarrModules
         $this->description = "Equipment and Service Report Management";
         $this->descriptionlong = "Manage equipment (automatic doors, fire doors, hold-open systems) with service reports, checklists, and PDF export";
 
-        $this->version = '6.3.7';
+        $this->version = '6.3.8';
         $this->const_name = 'MAIN_MODULE_'.strtoupper($this->name);
         
         $this->editor_name = 'Gerrett84';
@@ -42,7 +42,8 @@ class modEquipmentManager extends DolibarrModules
                 'ordersuppliercard', // Hook context for order PDF
                 'ordercard',         // Hook context for order PDF
                 'index',             // Hook for home dashboard maintenance tile
-                'main',              // Hook for sitewide addHtmlHeader (top menu icon color)
+                'main',              // Hook for sitewide addHtmlHeader (top menu icon color), updateSession
+                'login',             // Hook afterLogin (app-only accounts)
                 'thirdpartycard',    // Hook for making the Objektadresse extrafield always visible on Societe card
             ),
         );

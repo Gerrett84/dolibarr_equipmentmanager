@@ -691,6 +691,15 @@ class ServiceReportApp {
 
                     // Real 200 — authenticated and online
                     this._applyCapabilities(data.capabilities);
+                    if (!data.password_change_required && data.totp2fa) {
+                        if (data.totp2fa.overdue) {
+                            this.isOnline = true;
+                            this.updateOnlineStatus();
+                            this._require2faSetup();
+                            return true;
+                        }
+                        this._remind2fa(data.totp2fa.days_left);
+                    }
                     if (data.password_change_required) {
                         // No sync before the password is changed; queued changes stay on the device
                         this.isOnline = true;
@@ -885,6 +894,50 @@ class ServiceReportApp {
 
         document.getElementById('fpLogout').addEventListener('click', async () => {
             try { await request('pwa-logout', { method: 'POST' }); } catch (e) { /* ignore */ }
+            try {
+                await offlineDB.removeMeta('pwa_token');
+                await offlineDB.removeMeta('auth');
+            } catch (e) { /* ignore */ }
+            window.location.reload();
+        });
+    }
+
+    // Mandatory 2FA, grace period over: nothing but the setup (queued changes stay on the device)
+    _require2faSetup() {
+        this.passwordChangeRequired = true; // same effect: no sync until done
+        this._2faScreen('Für dein Konto ist die Zwei-Faktor-Authentifizierung vorgeschrieben. Die Frist ist abgelaufen – bitte richte sie jetzt ein.', false);
+    }
+
+    // Within the grace period: one reminder per app start
+    _remind2fa(days) {
+        if (sessionStorage.getItem('totp2fa_reminded')) return;
+        sessionStorage.setItem('totp2fa_reminded', '1');
+        this._2faScreen(`Bitte richte die Zwei-Faktor-Authentifizierung ein. Noch ${days} ${days === 1 ? 'Tag' : 'Tage'} Zeit.`, true);
+    }
+
+    _2faScreen(text, mayPostpone) {
+        document.getElementById('totp2faScreen')?.remove();
+        const screen = document.createElement('div');
+        screen.id = 'totp2faScreen';
+        screen.style.cssText = 'position:fixed;inset:0;z-index:10000;overflow:auto;padding:24px 16px;';
+        screen.style.background = getComputedStyle(document.body).backgroundColor;
+        screen.innerHTML = `
+            <div class="card" style="max-width:420px;margin:0 auto;padding:20px;">
+                <h3 style="margin-top:0;">🛡️ Anmeldung absichern</h3>
+                <p style="font-size:14px;">${text}</p>
+                <p style="font-size:14px;">Du brauchst eine Authenticator-App auf dem Handy (z. B. Google oder Microsoft Authenticator). Es dauert etwa zwei Minuten.</p>
+                <a href="settings.php?setup2fa=1#konto" class="btn btn-primary" style="display:block;text-align:center;text-decoration:none;">Jetzt einrichten</a>
+                <button type="button" id="totp2faLater" style="margin-top:14px;width:100%;background:none;border:0;text-decoration:underline;color:inherit;cursor:pointer;">${mayPostpone ? 'Später' : 'Abmelden'}</button>
+            </div>`;
+        document.body.appendChild(screen);
+        document.getElementById('totp2faLater').addEventListener('click', async () => {
+            if (mayPostpone) {
+                screen.remove();
+                return;
+            }
+            try {
+                await fetch(CONFIG.apiBase + '?route=pwa-logout', { method: 'POST', credentials: 'same-origin', headers: this.pwaToken ? { 'X-PWA-Token': this.pwaToken } : {} });
+            } catch (e) { /* ignore */ }
             try {
                 await offlineDB.removeMeta('pwa_token');
                 await offlineDB.removeMeta('auth');
@@ -1121,6 +1174,9 @@ class ServiceReportApp {
 
                 if (response.status === 403 && text.includes('password_change_required')) {
                     this._requirePasswordChange();
+                }
+                if (response.status === 403 && text.includes('totp2fa_required')) {
+                    this._require2faSetup();
                 }
 
                 throw new Error(`HTTP ${response.status}`);

@@ -224,10 +224,50 @@ function eqmResolveViewRequestUser($db)
 {
     $header = isset($_SERVER['HTTP_X_PWA_TOKEN']) ? (string) $_SERVER['HTTP_X_PWA_TOKEN'] : '';
     if ($header !== '') {
-        return eqmResolvePwaTokenUser($db, $header, false);
+        $resolved = eqmResolvePwaTokenUser($db, $header, false);
+    } else {
+        $ticket = isset($_GET['t']) ? (string) $_GET['t'] : '';
+        $resolved = $ticket !== '' ? eqmResolveViewTicket($db, $ticket) : null;
     }
-    $ticket = isset($_GET['t']) ? (string) $_GET['t'] : '';
-    return $ticket !== '' ? eqmResolveViewTicket($db, $ticket) : null;
+    // Mandatory 2FA not set up in time: no documents either
+    if ($resolved !== null && !empty(eqmTwoFactorState($db, $resolved->id)['overdue'])) {
+        return null;
+    }
+    return $resolved;
+}
+
+/**
+ * Obligation to set up 2FA (module totp2fa >= 1.6), null = nothing to do
+ *
+ * @param DoliDB $db     Database handler
+ * @param int    $userId User id
+ * @return array{deadline:int,days_left:int,overdue:bool}|null
+ */
+function eqmTwoFactorState($db, $userId)
+{
+    if (!isModEnabled('totp2fa') || !dol_include_once('/totp2fa/lib/totp2fa_enforce.lib.php')) {
+        return null;
+    }
+    return totp2fa_enforce_state($db, (int) $userId);
+}
+
+/**
+ * Account for the app only (module setup: groups without backend access). Never admins.
+ *
+ * @param DoliDB $db   Database handler
+ * @param User   $user User
+ * @return bool
+ */
+function eqmUserIsAppOnly($db, $user)
+{
+    $groups = array_filter(array_map('intval', explode(',', getDolGlobalString('EQUIPMENTMANAGER_APP_ONLY_GROUPS'))));
+    if (!empty($user->admin) || empty($user->id) || !$groups) {
+        return false;
+    }
+    $sql = "SELECT COUNT(*) as nb FROM ".MAIN_DB_PREFIX."usergroup_user";
+    $sql .= " WHERE fk_user = ".(int) $user->id." AND fk_usergroup IN (".implode(',', $groups).")";
+    $res = $db->query($sql);
+    return $res && $db->fetch_object($res)->nb > 0;
 }
 
 /**
@@ -512,4 +552,100 @@ function eqmApplyTimeRules($db, $orderId, $data)
     }
 
     return $data;
+}
+
+/**
+ * Client address for the login throttle (proxy headers only from trusted proxies)
+ *
+ * @return string
+ */
+function eqmClientIp()
+{
+    if (dol_include_once('/totp2fa/lib/totp2fa.lib.php') && function_exists('totp2fa_get_client_ip')) {
+        return (string) totp2fa_get_client_ip();
+    }
+    return (string) ($_SERVER['REMOTE_ADDR'] ?? '');
+}
+
+/**
+ * Too many wrong passwords for this login? 5 in 5 minutes from one address,
+ * 30 in 15 minutes from anywhere.
+ *
+ * @param DoliDB $db    Database handler
+ * @param string $login Login as typed
+ * @return bool
+ */
+function eqmLoginThrottled($db, $login)
+{
+    $db->query("CREATE TABLE IF NOT EXISTS ".MAIN_DB_PREFIX."equipmentmanager_login_fail ("
+        ."rowid INT AUTO_INCREMENT PRIMARY KEY,"
+        ."login VARCHAR(128) NOT NULL,"
+        ."ip VARCHAR(45) NOT NULL,"
+        ."datec DATETIME NOT NULL,"
+        ."KEY idx_login (login, datec)"
+        .") ENGINE=InnoDB");
+    $base = "SELECT COUNT(*) as nb FROM ".MAIN_DB_PREFIX."equipmentmanager_login_fail";
+    $base .= " WHERE login = '".$db->escape(dol_strtolower(dol_substr($login, 0, 128)))."'";
+
+    $res = $db->query($base." AND ip = '".$db->escape(eqmClientIp())."' AND datec > '".$db->idate(dol_now() - 300)."'");
+    if ($res && $db->fetch_object($res)->nb >= 5) {
+        return true;
+    }
+    $res = $db->query($base." AND datec > '".$db->idate(dol_now() - 900)."'");
+    return $res && $db->fetch_object($res)->nb >= 30;
+}
+
+/**
+ * Count a wrong password or code
+ *
+ * @param DoliDB $db    Database handler
+ * @param string $login Login as typed
+ * @return void
+ */
+function eqmLoginFailed($db, $login)
+{
+    $db->query("DELETE FROM ".MAIN_DB_PREFIX."equipmentmanager_login_fail WHERE datec < '".$db->idate(dol_now() - 86400)."'");
+    $db->query("INSERT INTO ".MAIN_DB_PREFIX."equipmentmanager_login_fail (login, ip, datec) VALUES ('"
+        .$db->escape(dol_strtolower(dol_substr($login, 0, 128)))."', '".$db->escape(eqmClientIp())."', '".$db->idate(dol_now())."')");
+}
+
+/**
+ * Successful login from this address: start counting again
+ *
+ * @param DoliDB $db    Database handler
+ * @param string $login Login as typed
+ * @return void
+ */
+function eqmLoginSucceeded($db, $login)
+{
+    $db->query("DELETE FROM ".MAIN_DB_PREFIX."equipmentmanager_login_fail WHERE login = '"
+        .$db->escape(dol_strtolower(dol_substr($login, 0, 128)))."' AND ip = '".$db->escape(eqmClientIp())."'");
+}
+
+/**
+ * Is this browser a trusted device of module totp2fa (secret cookie)?
+ *
+ * @param DoliDB $db     Database handler
+ * @param int    $userId User id
+ * @return bool
+ */
+function eqmIsTrustedDevice($db, $userId)
+{
+    return getDolGlobalInt('TOTP2FA_TRUSTED_DEVICE_ENABLED') && dol_include_once('/totp2fa/lib/totp2fa.lib.php')
+        && function_exists('totp2fa_is_device_trusted') && totp2fa_is_device_trusted($db, (int) $userId);
+}
+
+/**
+ * Stored hash of this browser's trusted-device cookie, '' if it has none
+ *
+ * @param int $userId User id
+ * @return string
+ */
+function eqmTrustedDeviceHash($userId)
+{
+    if (!dol_include_once('/totp2fa/lib/totp2fa.lib.php') || !function_exists('totp2fa_device_cookie_name')) {
+        return '';
+    }
+    $token = (string) ($_COOKIE[totp2fa_device_cookie_name((int) $userId)] ?? '');
+    return preg_match('/^[a-f0-9]{64}$/', $token) ? hash('sha256', $token) : '';
 }

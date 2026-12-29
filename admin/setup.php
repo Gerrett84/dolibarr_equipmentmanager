@@ -56,6 +56,12 @@ $action = GETPOST('action', 'aZ09');
 
 // Technician user group (PWA access without backend access to service orders/equipment)
 $technicianGroupName = 'Subunternehmer (PWA)';
+if ($action == 'set_app_only_groups') {
+    $groups = implode(',', array_filter(array_map('intval', (array) GETPOST('app_only_groups', 'array'))));
+    dolibarr_set_const($db, 'EQUIPMENTMANAGER_APP_ONLY_GROUPS', $groups, 'chaine', 0, '', $conf->entity);
+    setEventMessages($langs->trans("SetupSaved"), null, 'mesgs');
+}
+
 if ($action == 'set_pwa_time_mode') {
     $mode = GETPOST('pwa_time_mode', 'aZ09');
     if (in_array($mode, array('both', 'duration', 'range'), true)) {
@@ -257,6 +263,23 @@ foreach (array('both' => 'EqmPwaTimeBoth', 'duration' => 'EqmPwaTimeDuration', '
     print '<option value="'.$value.'"'.($timeMode === $value ? ' selected' : '').'>'.$langs->trans($label).'</option>';
 }
 print '</select> <input type="submit" class="button button-save" value="'.$langs->trans("Save").'">';
+print '</form><br>';
+
+// Accounts for the app only (e.g. subcontractors): no backend
+require_once DOL_DOCUMENT_ROOT.'/core/class/html.form.class.php';
+$appOnlyGroups = array();
+$resql = $db->query("SELECT rowid, nom FROM ".MAIN_DB_PREFIX."usergroup WHERE entity IN (".getEntity('usergroup').") ORDER BY nom");
+while ($resql && ($obj = $db->fetch_object($resql))) {
+    $appOnlyGroups[$obj->rowid] = $obj->nom;
+}
+$appOnlyForm = new Form($db);
+print load_fiche_titre($langs->trans("EqmAppOnly"), '', '');
+print '<p class="opacitymedium">'.$langs->trans("EqmAppOnlyHelp").'</p>';
+print '<form method="POST" action="'.$_SERVER["PHP_SELF"].'">';
+print '<input type="hidden" name="token" value="'.newToken().'">';
+print '<input type="hidden" name="action" value="set_app_only_groups">';
+print $appOnlyForm->multiselectarray('app_only_groups', $appOnlyGroups, array_filter(array_map('intval', explode(',', getDolGlobalString('EQUIPMENTMANAGER_APP_ONLY_GROUPS')))), 0, 0, 'minwidth300');
+print ' <input type="submit" class="button smallpaddingimp" value="'.$langs->trans("Save").'">';
 print '</form><br>';
 
 // ─── Techniker-Zugang ─────────────────────────────────────────────────────────

@@ -1047,3 +1047,5 @@ EqmOrderTypeService=Service
 EqmOrderTypeMontage=Montage
 EqmOrderTypeNone=Bitte wählen
 EqmOrderTypeMixed=Gemischt (älterer Auftrag)
+EqmAppOnly=Konten nur für die App
+EqmAppOnlyHelp=Benutzer dieser Gruppen (z. B. Subunternehmer) arbeiten nur in der App. Im Dolibarr-Backend sehen sie nichts außer einem Link zur App. Admins sind nie betroffen.

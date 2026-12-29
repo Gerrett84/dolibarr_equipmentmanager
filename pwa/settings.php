@@ -35,9 +35,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['test_login'])) {
 
     require_once DOL_DOCUMENT_ROOT.'/core/lib/security2.lib.php';
 
+    dol_include_once('/equipmentmanager/lib/pwa_access.lib.php');
+    if (eqmLoginThrottled($db, $username)) {
+        echo json_encode(['status' => 'error', 'message' => 'Zu viele Fehlversuche. Bitte 5 Minuten warten.']);
+        exit;
+    }
+
     $login = checkLoginPassEntity($username, $password, 1, array('dolibarr'));
 
     if (!$login || $login === '--bad-login-validity--') {
+        eqmLoginFailed($db, $username);
         echo json_encode(['status' => 'error', 'message' => 'Benutzername oder Passwort falsch']);
         exit;
     }
@@ -67,23 +74,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['test_login'])) {
             if ($result > 0 && $user2fa->is_enabled) {
                 $requires_2fa = true;
 
-                // Check trusted device
-                $trustedEnabled = getDolGlobalInt('TOTP2FA_TRUSTED_DEVICE_ENABLED', 0);
-                if ($trustedEnabled) {
-                    $userAgent = $_SERVER['HTTP_USER_AGENT'] ?? '';
-                    $acceptLang = $_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? '';
-                    $deviceHash = hash('sha256', $userAgent . '|' . $acceptLang);
-
-                    $sql = "SELECT rowid FROM ".MAIN_DB_PREFIX."totp2fa_trusted_devices";
-                    $sql .= " WHERE fk_user = ".(int)$tmpuser->id;
-                    $sql .= " AND device_hash = '".$db->escape($deviceHash)."'";
-                    $sql .= " AND trusted_until > NOW()";
-
-                    $resql = $db->query($sql);
-                    if ($resql && $db->num_rows($resql) > 0) {
-                        $totp2fa_verified = true;
-                    }
-                }
+                // Trusted browser (secret cookie): no code needed
+                dol_include_once('/equipmentmanager/lib/pwa_access.lib.php');
+                $totp2fa_verified = eqmIsTrustedDevice($db, $tmpuser->id);
 
                 // Verify TOTP code if provided
                 if (!$totp2fa_verified && !empty($totp_code)) {
@@ -97,6 +90,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['test_login'])) {
     }
 
     if ($requires_2fa && !$totp2fa_verified) {
+        if ($totp_code !== '') {
+            eqmLoginFailed($db, $username);
+        }
         echo json_encode([
             'status' => 'error',
             'message' => '2FA-Code erforderlich',
@@ -105,12 +101,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['test_login'])) {
         exit;
     }
 
+    eqmLoginSucceeded($db, $username);
+
     // Get trusted device info
     $trustedInfo = null;
     if (isModEnabled('totp2fa')) {
-        $userAgent = $_SERVER['HTTP_USER_AGENT'] ?? '';
-        $acceptLang = $_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? '';
-        $deviceHash = hash('sha256', $userAgent . '|' . $acceptLang);
+        dol_include_once('/equipmentmanager/lib/pwa_access.lib.php');
+        $deviceHash = eqmTrustedDeviceHash($tmpuser->id);
 
         $sql = "SELECT trusted_until, device_name, DATEDIFF(trusted_until, NOW()) as days_left FROM ".MAIN_DB_PREFIX."totp2fa_trusted_devices";
         $sql .= " WHERE fk_user = ".(int)$tmpuser->id;
@@ -802,8 +799,8 @@ if (isModEnabled('totp2fa')) {
         <div id="manualFrame" class="manual-viewer-frame"></div>
     </div>
 
-    <script src="install.js?v=6.3.7"></script>
-    <script src="update.js?v=6.3.7"></script>
+    <script src="install.js?v=6.3.8"></script>
+    <script src="update.js?v=6.3.8"></script>
     <script>
         (function () {
             const help = document.getElementById('installHelp');
@@ -975,7 +972,12 @@ if (isModEnabled('totp2fa')) {
             if (pwaToken) {
                 initSignature();
                 initPasswordChange();
-                initTotp2fa();
+                initTotp2fa().then(() => {
+                    // Sent here by the app to set up mandatory 2FA
+                    if (new URLSearchParams(location.search).has('setup2fa')) {
+                        document.getElementById('totpCard').scrollIntoView({ block: 'start' });
+                    }
+                });
                 initCalendarSubscription();
                 initManual();
             }
@@ -1571,7 +1573,13 @@ if (isModEnabled('totp2fa')) {
                     <p class="help-text"><b>Backup-Codes</b> – jeder Code gilt einmalig, falls das Handy nicht verfügbar ist. Jetzt sicher notieren, sie werden nicht erneut angezeigt:</p>
                     <div style="text-align:center;font-family:monospace;font-size:16px;line-height:1.8;user-select:all;margin-bottom:12px;">${d.backup_codes.map(escHtml).join('<br>')}</div>
                     <button type="button" class="btn btn-primary" id="btnTotpDone">Codes gesichert – fertig</button>`;
-                document.getElementById('btnTotpDone').onclick = () => renderTotp(true);
+                document.getElementById('btnTotpDone').onclick = () => {
+                    if (new URLSearchParams(location.search).has('setup2fa')) {
+                        window.location.href = 'index.php';
+                        return;
+                    }
+                    renderTotp(true);
+                };
             } catch (err) {
                 status.textContent = '❌ ' + err.message;
                 btn.disabled = false;
