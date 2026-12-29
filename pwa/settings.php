@@ -802,8 +802,8 @@ if (isModEnabled('totp2fa')) {
         <div id="manualFrame" class="manual-viewer-frame"></div>
     </div>
 
-    <script src="install.js?v=6.3.6"></script>
-    <script src="update.js?v=6.3.6"></script>
+    <script src="install.js?v=6.3.7"></script>
+    <script src="update.js?v=6.3.7"></script>
     <script>
         (function () {
             const help = document.getElementById('installHelp');

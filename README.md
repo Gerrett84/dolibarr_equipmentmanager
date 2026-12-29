@@ -1,6 +1,6 @@
 # Dolibarr Equipment Manager
 
-**Version 6.3.6** | Professionelle Anlagenverwaltung mit PWA, Checklisten & Wartungsplanung
+**Version 6.3.7** | Professionelle Anlagenverwaltung mit PWA, Checklisten & Wartungsplanung
 
 [![Dolibarr](https://img.shields.io/badge/Dolibarr-16.0%2B-blue.svg)](https://www.dolibarr.org)
 [![License](https://img.shields.io/badge/license-GPL--3.0-green.svg)](LICENSE)
@@ -11,6 +11,13 @@
 -----
 
 ## Features
+
+### NEU in v6.3.7: Zusatzauftrag, Auftragsart je Auftrag & Beschreibung aus der Anmerkung
+
+- **Beschreibung = öffentliche Anmerkung** – die öffentliche Anmerkung ist der Text „Beschreibung“ im Servicebericht und in der PWA; das Feld „Beschreibung“ ist die Kurzbeschreibung (in der PWA-Auftragsliste unter der Nummer). Ohne Anmerkung wird wie bisher die Beschreibung gedruckt
+- **Auftragsart je Auftrag** – Wartung, Service oder Montage gilt für das ganze Angebot, den Auftrag bzw. Serviceauftrag; Anlagen werden mit einem Klick zugeordnet. In der PWA ist die Art nicht änderbar
+- **Zusatzauftrag in der PWA** – für nicht beauftragte Arbeiten entstehen ein Auftrag und daraus ein Serviceauftrag, beide nummeriert und im Entwurf; eigenes Recht für eigene Techniker
+- **Passwortwechsel** – „Passwort beim nächsten Login ändern“ greift jetzt auch in der PWA
 
 ### NEU in v6.3.6: Zeiterfassung, Pauschalauftrag & neue Anlagen in der PWA
 
@@ -435,6 +442,15 @@ chmod -R 755 equipmentmanager
 -----
 
 ## Changelog
+
+### v6.3.7 (2026-12-29)
+
+> **Update-Hinweis:** Modulordner ersetzen, das Modul einmal aus- und wieder einschalten (legt das Feld „Auftragsart“ und das neue Recht an) und auf den Geräten die PWA einmal online öffnen (Cache v98). Das Recht „Zusatzaufträge in der PWA anlegen“ den eigenen Technikern geben; Admins haben es immer.
+
+- Extrafeld `equipmentmanager_order_type` (Angebot, Auftrag, Serviceauftrag), `lib/order_type.lib.php`, Trigger `OrderType`; ältere Aufträge mit gemischten Arten bleiben unverändert
+- API `followup-order`; Recht `equipmentmanager pwa followup`
+- API-Sperre bei `force_pass_change`
+- Outlook-Termin zeigt Kurzbeschreibung und öffentliche Anmerkung
 
 ### v6.3.6 (2026-12-28)
 
@@ -1124,6 +1140,6 @@ GPL v3 oder höher
 
 -----
 
-**Current Version:** 6.3.6
+**Current Version:** 6.3.7
 **Released:** Dezember 2026
 **Compatibility:** Dolibarr 16.0+ (getestet mit 22.x bis 24.0)
