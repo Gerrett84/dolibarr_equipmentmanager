@@ -46,7 +46,7 @@
 
 ### NEU in v5.5.0: HTTPS-Fixes & PDF-Viewer
 
-- **Fix: PWA permanent offline via HTTPS** – OpenResty/NPM auf ZimaOS cachte `sw.js` mit `max-age` und ignorierte `Cache-Control`-Header von Apache; Proxy-Caching für `example.org` deaktiviert; `sw.js` wird jetzt korrekt mit `no-cache, no-store, must-revalidate` ausgeliefert
+- **Fix: PWA permanent offline via HTTPS** – der Reverse Proxy cachte `sw.js` mit `max-age` und ignorierte `Cache-Control`-Header von Apache; Proxy-Caching deaktiviert; `sw.js` wird jetzt korrekt mit `no-cache, no-store, must-revalidate` ausgeliefert
 - **Fix: Font Awesome Icons fehlen auf HTTPS** – NPM-Cache filterte CORS-Header (`Access-Control-Allow-Origin: *`) für Webfonts heraus; behoben zusammen mit dem Proxy-Caching-Fix
 - **Fix: PDF-Viewer Skalierung auf iOS 26** – `<embed>` wird unter iOS 26 nicht mehr unterstützt; iOS PDF-Viewer rendert PDFs immer in natürlicher Breite (A4 = 595px) unabhängig von der iframe-Breite; PDF-Embed-Wrapper setzt inneren iframe auf 595px und skaliert per `transform: scale(deviceWidth/595)` auf Gerätebreite
 - **Fix: TOTP-Feld fehlt auf HTTPS** – Login-Injektion via jQuery `.clone()` kopierte eingebetteten `<script nonce="...">` des Passwort-Toggles; auf HTTPS schlug die DOM-Injektion lautlos fehl; auf Vanilla-JS `createElement` umgeschrieben (TOTP-Modul v1.4.4)
