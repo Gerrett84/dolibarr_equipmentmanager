@@ -36,7 +36,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['test_login'])) {
     require_once DOL_DOCUMENT_ROOT.'/core/lib/security2.lib.php';
 
     dol_include_once('/equipmentmanager/lib/pwa_access.lib.php');
-    if (eqmLoginThrottled($db, $username)) {
+    if (eqmIpBlocked($db) || eqmLoginThrottled($db, $username)) {
         echo json_encode(['status' => 'error', 'message' => 'Zu viele Fehlversuche. Bitte 5 Minuten warten.']);
         exit;
     }
@@ -54,7 +54,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['test_login'])) {
     $tmpuser = new User($db);
     $tmpuser->fetch('', $login);
 
-    if ($tmpuser->id <= 0) {
+    if ($tmpuser->id <= 0 || $tmpuser->isNotIntoValidityDateRange()) {
         // Same message as wrong password to avoid username enumeration
         echo json_encode(['status' => 'error', 'message' => 'Benutzername oder Passwort falsch']);
         exit;
@@ -799,8 +799,8 @@ if (isModEnabled('totp2fa')) {
         <div id="manualFrame" class="manual-viewer-frame"></div>
     </div>
 
-    <script src="install.js?v=6.3.8"></script>
-    <script src="update.js?v=6.3.8"></script>
+    <script src="install.js?v=6.3.9"></script>
+    <script src="update.js?v=6.3.9"></script>
     <script>
         (function () {
             const help = document.getElementById('installHelp');

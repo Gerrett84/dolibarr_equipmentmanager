@@ -24,10 +24,9 @@ $isAuthenticated = false;
 $authData = null;
 
 if (!empty($_SESSION['dol_login'])) {
-    require_once DOL_DOCUMENT_ROOT.'/user/class/user.class.php';
-    $tmpuser = new User($db);
-    $result = $tmpuser->fetch('', $_SESSION['dol_login']);
-    if ($result > 0 && $tmpuser->id > 0) {
+    dol_include_once('/equipmentmanager/lib/pwa_access.lib.php');
+    $tmpuser = eqmSessionUser($db, $_SESSION['dol_login']);
+    if ($tmpuser !== null && $tmpuser->id > 0) {
         $user = $tmpuser;
         $isAuthenticated = true;
         $authData = [
@@ -50,7 +49,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['pwa_autologin'])) {
         require_once DOL_DOCUMENT_ROOT.'/core/lib/security2.lib.php';
         dol_include_once('/equipmentmanager/lib/pwa_access.lib.php');
 
-        if (eqmLoginThrottled($db, $username)) {
+        if (eqmIpBlocked($db) || eqmLoginThrottled($db, $username)) {
             header('Content-Type: application/json');
             http_response_code(429);
             echo json_encode(['status' => 'error', 'message' => 'Zu viele Fehlversuche. Bitte 5 Minuten warten.']);
@@ -64,7 +63,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['pwa_autologin'])) {
             $tmpuser = new User($db);
             $tmpuser->fetch('', $login);
 
-            if ($tmpuser->id > 0) {
+            if ($tmpuser->id > 0 && !$tmpuser->isNotIntoValidityDateRange()) {
                 // Check if TOTP 2FA is enabled and verify code
                 $totp2fa_required = false;
                 $totp2fa_verified = false;
@@ -113,6 +112,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['pwa_autologin'])) {
                 $_SESSION['dol_authmode'] = 'dolibarr';
                 $_SESSION['dol_tz'] = $_POST['tz'] ?? '';
                 $_SESSION['dol_entity'] = 1;
+                $_SESSION['dol_logindate'] = dol_now('gmt');
 
                 if ($totp2fa_required) {
                     $_SESSION['totp2fa_verified'] = $tmpuser->id;
@@ -2978,10 +2978,10 @@ $pwaLogoOpaque = ($pwaLogo && $pwaLogo['opaque']);
             trustedDevice: <?php echo $trustedDeviceInfo ? json_encode($trustedDeviceInfo) : 'null'; ?>
         };
     </script>
-    <script src="install.js?v=6.3.8"></script>
+    <script src="install.js?v=6.3.9"></script>
     <script src="db.js?v=6.1.8b"></script>
-    <script src="app.js?v=6.3.8"></script>
-    <script src="update.js?v=6.3.8"></script>
+    <script src="app.js?v=6.3.9"></script>
+    <script src="update.js?v=6.3.9"></script>
     <script>
         // Update hint: a few seconds after each start, if the server has a newer version
         (function () {

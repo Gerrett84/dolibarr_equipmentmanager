@@ -1,6 +1,6 @@
 # Dolibarr Equipment Manager
 
-**Version 6.3.8** | Professionelle Anlagenverwaltung mit PWA, Checklisten & Wartungsplanung
+**Version 6.3.9** | Professionelle Anlagenverwaltung mit PWA, Checklisten & Wartungsplanung
 
 [![Dolibarr](https://img.shields.io/badge/Dolibarr-16.0%2B-blue.svg)](https://www.dolibarr.org)
 [![License](https://img.shields.io/badge/license-GPL--3.0-green.svg)](LICENSE)
@@ -11,6 +11,11 @@
 -----
 
 ## Features
+
+### NEU in v6.3.9: Erledigte Aufträge bleiben im Kalender & Sicherheitsfix
+
+- **Kalender-Abo** – abgerechnete und abgeschlossene Aufträge der letzten 12 Monate bleiben als Termin erhalten, mit ✓ vor der Nummer
+- **Sicherheitsfix – bitte aktualisieren:** App-Sitzungen gesperrter oder abgelaufener Konten werden abgewiesen, ebenso nach einer Passwortänderung; die IP-Sperrliste von TOTP 2FA (ab 1.7.0) gilt auch für die App-Anmeldung
 
 ### NEU in v6.3.8: 2FA-Pflicht, Konten nur für die App & Anmeldesperre
 
@@ -449,6 +454,13 @@ chmod -R 755 equipmentmanager
 -----
 
 ## Changelog
+
+### v6.3.9 (2026-12-30)
+
+> **Update-Hinweis:** Modulordner ersetzen und auf den Geräten die PWA einmal online öffnen (Cache v100). Das Modul muss nicht neu eingeschaltet werden.
+
+- Kalender-Feed: erledigte Aufträge (12 Monate) mit ✓; lange Zeilen trennen keine Umlaute mehr
+- Sicherheit: Sitzungen der App prüfen Kontostatus, Gültigkeitszeitraum und Sitzungsende nach Passwortänderung wie das Backend
 
 ### v6.3.8 (2026-12-29)
 
@@ -1155,6 +1167,6 @@ GPL v3 oder höher
 
 -----
 
-**Current Version:** 6.3.8
+**Current Version:** 6.3.9
 **Released:** Dezember 2026
 **Compatibility:** Dolibarr 16.0+ (getestet mit 22.x bis 24.0)

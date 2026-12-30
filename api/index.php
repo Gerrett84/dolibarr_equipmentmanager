@@ -88,11 +88,10 @@ $authenticated = false;
 
 // First: try to load user from Dolibarr session (browser-based access)
 if (!$authenticated && !empty($_SESSION['dol_login'])) {
-    require_once DOL_DOCUMENT_ROOT.'/user/class/user.class.php';
-    $sessionUser = new User($db);
+    dol_include_once('/equipmentmanager/lib/pwa_access.lib.php');
     $entity = isset($_SESSION['dol_entity']) ? (int)$_SESSION['dol_entity'] : 1;
-    $result = $sessionUser->fetch(0, $_SESSION['dol_login'], '', 1, ($entity > 0 ? $entity : -1));
-    if ($result > 0 && $sessionUser->id > 0) {
+    $sessionUser = eqmSessionUser($db, $_SESSION['dol_login'], ($entity > 0 ? $entity : -1));
+    if ($sessionUser !== null && $sessionUser->id > 0) {
         $sessionUser->getrights();
         $user = $sessionUser;
         $authenticated = true;

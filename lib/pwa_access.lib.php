@@ -649,3 +649,39 @@ function eqmTrustedDeviceHash($userId)
     $token = (string) ($_COOKIE[totp2fa_device_cookie_name((int) $userId)] ?? '');
     return preg_match('/^[a-f0-9]{64}$/', $token) ? hash('sha256', $token) : '';
 }
+
+/**
+ * User of a Dolibarr session, checked like main.inc.php does it on backend pages (the app
+ * runs with NOLOGIN): account enabled, inside its validity dates, session not ended by a
+ * password change.
+ *
+ * @param DoliDB $db     Database handler
+ * @param string $login  Login stored in the session
+ * @param int    $entity Entity, -1 = any
+ * @return User|null
+ */
+function eqmSessionUser($db, $login, $entity = -1)
+{
+    require_once DOL_DOCUMENT_ROOT.'/user/class/user.class.php';
+    $user = new User($db);
+    if ($user->fetch(0, $login, '', 1, $entity) <= 0 || (int) $user->statut !== 1 || $user->isNotIntoValidityDateRange()) {
+        return null;
+    }
+    if ($user->flagdelsessionsbefore && !empty($_SESSION['dol_logindate']) && $user->flagdelsessionsbefore > $_SESSION['dol_logindate']) {
+        return null;
+    }
+    return $user;
+}
+
+/**
+ * Is the address of this request on the block list of module totp2fa?
+ *
+ * @param DoliDB $db Database handler
+ * @return bool
+ */
+function eqmIpBlocked($db)
+{
+    return isModEnabled('totp2fa') && dol_include_once('/totp2fa/lib/totp2fa.lib.php')
+        && function_exists('totp2fa_is_ip_blocked') && totp2fa_is_ip_blocked($db, eqmClientIp());
+}
+
