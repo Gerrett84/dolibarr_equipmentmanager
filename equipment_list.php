@@ -237,7 +237,7 @@ if ($resql) {
         // Equipment Number (clickable)
         print '<td>';
         print '<a href="'.DOL_URL_ROOT.'/custom/equipmentmanager/equipment_view.php?id='.$obj->rowid.'">';
-        print '<strong>'.$obj->equipment_number.'</strong>';
+        print '<strong>'.dol_escape_htmltag($obj->equipment_number).'</strong>';
         print '</a>';
         print '</td>';
 

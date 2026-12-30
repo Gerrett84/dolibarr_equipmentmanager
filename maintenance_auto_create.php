@@ -311,7 +311,7 @@ if ($resql) {
             print '<td>'.dol_escape_htmltag($obj->company_name).'</td>';
             print '<td>'.dol_escape_htmltag($obj->address_label).($obj->town ? ' ('.$obj->town.')' : '').'</td>';
             print '<td><strong>'.dol_escape_htmltag($obj->equipment_number).'</strong></td>';
-            print '<td>'.(isset($type_labels[$obj->equipment_type]) ? $type_labels[$obj->equipment_type] : $obj->equipment_type).'</td>';
+            print '<td>'.(isset($type_labels[$obj->equipment_type]) ? $type_labels[$obj->equipment_type] : dol_escape_htmltag($obj->equipment_type)).'</td>';
             print '<td>'.dol_escape_htmltag($obj->label).'</td>';
             print '<td class="center">'.formatDuration($obj->effective_duration).'</td>';
             print '</tr>';

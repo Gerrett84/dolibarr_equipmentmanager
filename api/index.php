@@ -341,6 +341,55 @@ function userCanAccessIntervention($intervention_id) {
     return eqmUserCanAccessIntervention($db, $user, (int)$intervention_id);
 }
 
+/**
+ * Writing needs full access to the order and an order that is still a draft
+ * (released, signed and closed orders are read-only).
+ */
+function eqmRequireWritable($intervention_id) {
+    if (!userCanAccessIntervention($intervention_id)) denyAccess();
+    if (!eqmOrderIsDraft($intervention_id)) {
+        http_response_code(403);
+        echo json_encode(['error' => 'Intervention ist freigegeben und kann nicht mehr bearbeitet werden']);
+        exit;
+    }
+}
+
+function eqmOrderIsDraft($intervention_id) {
+    global $db;
+    $res = $db->query("SELECT fk_statut FROM ".MAIN_DB_PREFIX."fichinter WHERE rowid = ".(int) $intervention_id);
+    $row = $res ? $db->fetch_object($res) : null;
+    return $row && (int) $row->fk_statut < 1;
+}
+
+/** Order of a work entry, 0 = no such entry */
+function eqmEntryOrderId($entry_id) {
+    global $db;
+    $res = $db->query("SELECT fk_intervention FROM ".MAIN_DB_PREFIX."equipmentmanager_intervention_detail WHERE rowid = ".(int) $entry_id);
+    $row = $res ? $db->fetch_object($res) : null;
+    return $row ? (int) $row->fk_intervention : 0;
+}
+
+/** Is this data a picture? Uploads named "photo" must not carry anything else. */
+function eqmIsImage($data) {
+    $finfo = new finfo(FILEINFO_MIME_TYPE);
+    return in_array($finfo->buffer($data), array('image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/heic', 'image/heif'), true);
+}
+
+/** Send a stored photo: pictures inline, anything else only as download */
+function eqmSendPhoto($filepath) {
+    $mime = mime_content_type($filepath);
+    if (!in_array($mime, array('image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/heic', 'image/heif'), true)) {
+        $mime = 'application/octet-stream';
+        header('Content-Disposition: attachment');
+    }
+    header('Content-Type: '.$mime);
+    header('X-Content-Type-Options: nosniff');
+    header('Content-Length: '.filesize($filepath));
+    header('Cache-Control: private, max-age=3600');
+    readfile($filepath);
+    exit;
+}
+
 /** Send 403 and terminate. */
 function denyAccess() {
     http_response_code(403);
@@ -922,6 +971,7 @@ function handleIntervention($method, $parts, $input) {
 
     // Delete a specific document (must be before GET check)
     if (isset($parts[2]) && $parts[2] === 'documents' && isset($parts[3]) && $method === 'DELETE') {
+        if (empty($user->admin)) eqmRequireWritable($id);
         $filename = urldecode($parts[3]);
 
         // Security: Only allow deleting files within the intervention's document directory
@@ -1807,7 +1857,8 @@ function handleDetail($method, $parts, $input) {
         }
 
         if ($entry_id > 0) {
-            // Update existing entry
+            // Update existing entry - only one of this order
+            if (eqmEntryOrderId($entry_id) !== $intervention_id) denyAccess();
             $detail->fetch($entry_id);
         }
 
@@ -1880,7 +1931,7 @@ function handleDetail($method, $parts, $input) {
             }
             $decoded = base64_decode($imageData);
 
-            if ($decoded) {
+            if ($decoded && eqmIsImage($decoded)) {
                 $finfo = new finfo(FILEINFO_MIME_TYPE);
                 $mimeType = $finfo->buffer($decoded);
                 $extension = 'jpg';
@@ -1925,6 +1976,9 @@ function handleDetail($method, $parts, $input) {
     } elseif ($method === 'DELETE') {
         // v1.7: Delete specific entry (from query param or input)
         $entry_id = isset($_GET['entry_id']) ? (int)$_GET['entry_id'] : (isset($input['entry_id']) ? (int)$input['entry_id'] : 0);
+
+        eqmRequireWritable($intervention_id);
+        if ($entry_id > 0 && eqmEntryOrderId($entry_id) !== $intervention_id) denyAccess();
 
         if ($entry_id > 0 && $detail->fetch($entry_id) > 0) {
             $result = $detail->delete($user);
@@ -1979,6 +2033,10 @@ function handleSync($method, $input) {
                         $errors[] = "Access denied for intervention ".($data['intervention_id'] ?? 0);
                         break;
                     }
+                    if (!eqmOrderIsDraft((int)$data['intervention_id'])) {
+                        $errors[] = "Intervention ".(int)$data['intervention_id']." is released";
+                        break;
+                    }
                     dol_include_once('/equipmentmanager/lib/pwa_access.lib.php');
                     $data = eqmApplyTimeRules($db, (int)$data['intervention_id'], $data);
                     $detail = new InterventionDetail($db);
@@ -2021,6 +2079,18 @@ function handleSync($method, $input) {
                     if (!userCanAccessIntervention((int)($data['intervention_id'] ?? 0))) {
                         $errors[] = "Access denied for intervention ".($data['intervention_id'] ?? 0);
                         break;
+                    }
+                    if (!eqmOrderIsDraft((int)$data['intervention_id'])) {
+                        $errors[] = "Intervention ".(int)$data['intervention_id']." is released";
+                        break;
+                    }
+                    if (!empty($data['id'])) {
+                        $res = $db->query("SELECT fk_intervention FROM ".MAIN_DB_PREFIX."equipmentmanager_intervention_material WHERE rowid = ".(int)$data['id']);
+                        $row = $res ? $db->fetch_object($res) : null;
+                        if (!$row || (int)$row->fk_intervention !== (int)$data['intervention_id']) {
+                            $errors[] = "Access denied for material ".(int)$data['id'];
+                            break;
+                        }
                     }
                     // Handle material sync
                     $material = new InterventionMaterial($db);
@@ -2296,6 +2366,8 @@ function handleMaterial($method, $parts, $input) {
             return;
         }
 
+        eqmRequireWritable((int)$input['intervention_id']);
+
         $sql = "INSERT INTO ".MAIN_DB_PREFIX."equipmentmanager_intervention_material";
         $sql .= " (fk_intervention, fk_equipment, material_name, material_description,";
         $sql .= " quantity, unit, unit_price, total_price, serial_number, notes,";
@@ -2340,9 +2412,9 @@ function handleMaterial($method, $parts, $input) {
         // Ownership check: resolve the intervention this material belongs to
         $sqlOwn = "SELECT fk_intervention FROM ".MAIN_DB_PREFIX."equipmentmanager_intervention_material WHERE rowid = ".(int)$id;
         $resOwn = $db->query($sqlOwn);
-        if ($resOwn && $objOwn = $db->fetch_object($resOwn)) {
-            if (!userCanAccessIntervention((int)$objOwn->fk_intervention)) denyAccess();
-        }
+        $objOwn = $resOwn ? $db->fetch_object($resOwn) : null;
+        if (!$objOwn) denyAccess();
+        eqmRequireWritable((int)$objOwn->fk_intervention);
 
         $sql = "DELETE FROM ".MAIN_DB_PREFIX."equipmentmanager_intervention_material";
         $sql .= " WHERE rowid = ".(int)$id;
@@ -3336,6 +3408,12 @@ function processSignature($intervention_id, $signatureData, $signerName) {
         return ['success' => false, 'error' => 'Intervention not found'];
     }
 
+    $res = $db->query("SELECT signed_status FROM ".MAIN_DB_PREFIX."fichinter WHERE rowid = ".(int)$intervention_id);
+    $row = $res ? $db->fetch_object($res) : null;
+    if (!$row || (int)$row->signed_status >= 3) {
+        return ['success' => false, 'error' => 'Der Auftrag ist bereits unterschrieben'];
+    }
+
     // Decode signature (may include data:image/png;base64, prefix)
     if (strpos($signatureData, 'base64,') !== false) {
         $signatureData = explode('base64,', $signatureData)[1];
@@ -3676,7 +3754,7 @@ function handleChecklist($method, $parts, $input) {
         $checklist_id = $intervention_id; // In DELETE, first param is checklist_id
         $checklist = new ChecklistResult($db);
         if ($checklist->fetch($checklist_id) > 0) {
-            if (!userCanAccessIntervention((int)$checklist->fk_intervention)) denyAccess();
+            eqmRequireWritable((int)$checklist->fk_intervention);
             $result = $checklist->delete($user);
             if ($result > 0) {
                 echo json_encode(['status' => 'ok', 'message' => 'Checklist deleted']);
@@ -3778,12 +3856,14 @@ function handleChecklist($method, $parts, $input) {
         ]);
 
     } elseif ($method === 'POST') {
+        eqmRequireWritable($intervention_id);
+        if (!$eq_inter_id) denyAccess();
         // Check for complete action
         if (isset($parts[3]) && $parts[3] === 'complete') {
             $checklist_id = (int)($input['checklist_id'] ?? 0);
             $checklist = new ChecklistResult($db);
 
-            if ($checklist->fetch($checklist_id) <= 0) {
+            if ($checklist->fetch($checklist_id) <= 0 || (int)$checklist->fk_intervention !== $intervention_id) {
                 http_response_code(404);
                 echo json_encode(['error' => 'Checklist not found']);
                 return;
@@ -4029,6 +4109,10 @@ function handleEquipment($method, $parts, $input) {
             'fire_protection',
             'smoke_detector_install_month', 'smoke_detector_install_year', 'smoke_detector_replacement_cycle'];
 
+        if (array_key_exists('equipment_type', $input) && !array_key_exists((string) $input['equipment_type'], Equipment::getEquipmentTypes($db))) {
+            unset($input['equipment_type']);
+        }
+
         foreach ($allowed_fields as $field) {
             if (array_key_exists($field, $input)) {
                 $val = $input[$field];
@@ -4106,22 +4190,14 @@ function handleDefectPhoto($method, $parts, $input) {
             $intervention_id = $obj->fk_intervention;
         }
 
-        if ($intervention_id > 0) {
-            $fichinter->fetch($intervention_id);
-            if (!userCanAccessIntervention($intervention_id)) denyAccess();
-        }
+        if (!$intervention_id || !userCanAccessIntervention($intervention_id)) denyAccess();
+        $fichinter->fetch($intervention_id);
 
         $docDir = $conf->ficheinter->dir_output . '/' . dol_sanitizeFileName($fichinter->ref) . '/defect_photos';
         $filepath = $docDir . '/' . $filename;
 
         if (file_exists($filepath)) {
-            // Serve file directly
-            $mimeType = mime_content_type($filepath);
-            header('Content-Type: ' . $mimeType);
-            header('Content-Length: ' . filesize($filepath));
-            header('Cache-Control: public, max-age=3600');
-            readfile($filepath);
-            exit;
+            eqmSendPhoto($filepath);
         } else {
             http_response_code(404);
             echo json_encode(['error' => 'File not found']);
@@ -4158,10 +4234,13 @@ function handleDefectPhoto($method, $parts, $input) {
         $intervention_id = $obj->fk_intervention;
     }
 
-    if ($intervention_id > 0) {
-        $fichinter->fetch($intervention_id);
+    if (!$intervention_id) denyAccess();
+    if ($method === 'GET') {
         if (!userCanAccessIntervention($intervention_id)) denyAccess();
+    } else {
+        eqmRequireWritable($intervention_id);
     }
+    $fichinter->fetch($intervention_id);
 
     // Photo directory: ficheinter/{ref}/defect_photos/
     $docDir = $conf->ficheinter->dir_output . '/' . dol_sanitizeFileName($fichinter->ref) . '/defect_photos';
@@ -4182,7 +4261,7 @@ function handleDefectPhoto($method, $parts, $input) {
             }
 
             $decoded = base64_decode($imageData);
-            if (!$decoded) {
+            if (!$decoded || !eqmIsImage($decoded)) {
                 http_response_code(400);
                 echo json_encode(['error' => 'Invalid image data']);
                 return;
@@ -4240,7 +4319,7 @@ function handleDefectPhoto($method, $parts, $input) {
         if ($resql && $db->num_rows($resql)) {
             $obj = $db->fetch_object($resql);
             if (!empty($obj->photo)) {
-                $filepath = $docDir . '/' . $obj->photo;
+                $filepath = $docDir . '/' . basename($obj->photo);
                 if (file_exists($filepath)) {
                     echo json_encode([
                         'status' => 'ok',
@@ -4268,7 +4347,7 @@ function handleDefectPhoto($method, $parts, $input) {
         if ($resql && $db->num_rows($resql)) {
             $obj = $db->fetch_object($resql);
             if (!empty($obj->photo)) {
-                $filepath = $docDir . '/' . $obj->photo;
+                $filepath = $docDir . '/' . basename($obj->photo);
                 if (file_exists($filepath)) {
                     @unlink($filepath);
                 }
@@ -4329,7 +4408,8 @@ function handleEntryPhoto($method, $parts, $input) {
             return;
         }
 
-        if (!userCanAccessIntervention($intervention_id)) denyAccess();
+        eqmRequireWritable($intervention_id);
+        if (eqmEntryOrderId($entry_id) !== $intervention_id) denyAccess();
 
         // Create directory if needed
         $docDir = $conf->ficheinter->dir_output . '/' . dol_sanitizeFileName($fichinter->ref) . '';
@@ -4344,7 +4424,7 @@ function handleEntryPhoto($method, $parts, $input) {
         }
         $imageData = base64_decode($imageData);
 
-        if ($imageData === false) {
+        if ($imageData === false || !eqmIsImage($imageData)) {
             http_response_code(400);
             echo json_encode(['error' => 'Invalid base64 image data']);
             return;
@@ -4434,13 +4514,7 @@ function handleEntryPhoto($method, $parts, $input) {
     $filepath = $docDir . '/' . $filename;
 
     if (file_exists($filepath)) {
-        // Serve file directly
-        $mimeType = mime_content_type($filepath);
-        header('Content-Type: ' . $mimeType);
-        header('Content-Length: ' . filesize($filepath));
-        header('Cache-Control: public, max-age=3600');
-        readfile($filepath);
-        exit;
+        eqmSendPhoto($filepath);
     } else {
         http_response_code(404);
         echo json_encode(['error' => 'File not found']);
@@ -4460,6 +4534,8 @@ function handleDefectMaterial($method, $parts, $input) {
 
     // GET - List materials for entry
     if ($method === 'GET' && $id > 0) {
+        $order_id = eqmEntryOrderId($id);
+        if (!$order_id || !userCanAccessIntervention($order_id)) denyAccess();
         $materials = DefectMaterial::fetchAllForEntry($db, $id);
         $result = array();
         foreach ($materials as $mat) {
@@ -4488,6 +4564,10 @@ function handleDefectMaterial($method, $parts, $input) {
             echo json_encode(['error' => 'Product ID or freetext label required']);
             return;
         }
+
+        $order_id = eqmEntryOrderId($id);
+        if (!$order_id) denyAccess();
+        eqmRequireWritable($order_id);
 
         $mat = new DefectMaterial($db);
         $mat->fk_intervention_detail = $id;
@@ -4521,9 +4601,9 @@ function handleDefectMaterial($method, $parts, $input) {
             // Resolve intervention for ownership check
             $sqlOwnDM = "SELECT d.fk_intervention FROM ".MAIN_DB_PREFIX."equipmentmanager_intervention_detail d WHERE d.rowid = ".(int)$mat->fk_intervention_detail;
             $resOwnDM = $db->query($sqlOwnDM);
-            if ($resOwnDM && $objOwnDM = $db->fetch_object($resOwnDM)) {
-                if (!userCanAccessIntervention((int)$objOwnDM->fk_intervention)) denyAccess();
-            }
+            $objOwnDM = $resOwnDM ? $db->fetch_object($resOwnDM) : null;
+            if (!$objOwnDM) denyAccess();
+            eqmRequireWritable((int)$objOwnDM->fk_intervention);
             $mat->delete($user);
             echo json_encode(['success' => true]);
         } else {

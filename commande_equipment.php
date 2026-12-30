@@ -381,8 +381,8 @@ if ($object->id > 0) {
 
             // Equipment number with copy button
             print '<td>';
-            print '<strong>'.$link->equipment_number.'</strong>';
-            print ' <button type="button" class="button-clipboard" onclick="copyEquipment(\''.$link->equipment_number.'\', \''.addslashes($link->equipment_label).'\', \''.addslashes($link->location_note).'\')" title="'.$langs->trans('CopyToClipboard').'">';
+            print '<strong>'.dol_escape_htmltag($link->equipment_number).'</strong>';
+            print ' <button type="button" class="button-clipboard" onclick="copyEquipment(\''.dol_escape_htmltag(dol_escape_js($link->equipment_number)).'\', \''.dol_escape_htmltag(dol_escape_js($link->equipment_label)).'\', \''.dol_escape_htmltag(dol_escape_js($link->location_note)).'\')" title="'.$langs->trans('CopyToClipboard').'">';
             print '<span class="fa fa-clipboard"></span>';
             print '</button>';
             print '</td>';
@@ -392,7 +392,7 @@ if ($object->id > 0) {
 
             // Type
             print '<td>';
-            print isset($type_labels[$link->equipment_type]) ? $type_labels[$link->equipment_type] : $link->equipment_type;
+            print isset($type_labels[$link->equipment_type]) ? $type_labels[$link->equipment_type] : dol_escape_htmltag($link->equipment_type);
             print '</td>';
 
             // Location
@@ -551,14 +551,14 @@ if ($object->id > 0) {
             print '<td class="center"><input type="checkbox" name="toselect[]" value="'.$eq_id.'" class="equipment-checkbox"></td>';
 
             // Equipment number
-            print '<td><strong>'.$eq->equipment_number.'</strong></td>';
+            print '<td><strong>'.dol_escape_htmltag($eq->equipment_number).'</strong></td>';
 
             // Label
             print '<td>'.dol_escape_htmltag($eq->label).'</td>';
 
             // Type
             print '<td>';
-            print isset($type_labels[$eq->equipment_type]) ? $type_labels[$eq->equipment_type] : $eq->equipment_type;
+            print isset($type_labels[$eq->equipment_type]) ? $type_labels[$eq->equipment_type] : dol_escape_htmltag($eq->equipment_type);
             print '</td>';
 
             // Location

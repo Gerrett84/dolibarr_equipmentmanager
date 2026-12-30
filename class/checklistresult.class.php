@@ -282,6 +282,10 @@ class ChecklistResult extends CommonObject
     public function saveItemResult($item_id, $answer, $answer_text = '', $note = '', $photo = null)
     {
         $now = dol_now();
+        // The name is later used as a file path: only what the photo upload creates
+        if ($photo !== null && !preg_match('/^defect_\d+_\d+_\d+\.(jpg|png|gif)$/', (string) $photo)) {
+            $photo = '';
+        }
 
         // Check if result already exists
         $sql = "SELECT rowid FROM ".MAIN_DB_PREFIX."equipmentmanager_checklist_item_results";

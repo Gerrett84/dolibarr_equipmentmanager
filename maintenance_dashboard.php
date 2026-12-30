@@ -450,7 +450,7 @@ if ($resql) {
                     print '<td>';
                     print '<a href="'.DOL_URL_ROOT.'/custom/equipmentmanager/equipment_view.php?id='.$equip->rowid.'" target="_blank">';
                     print img_object('', 'generic', 'class="pictofixedwidth"');
-                    print '<strong>'.$equip->equipment_number.'</strong>';
+                    print '<strong>'.dol_escape_htmltag($equip->equipment_number).'</strong>';
                     print '</a>';
                     print '</td>';
                     

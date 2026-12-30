@@ -279,7 +279,7 @@ if (count($by_address) > 0) {
             print '<div>';
             print '<span class="status-dot '.$equip->status_class.'"></span>';
             print '<a href="'.DOL_URL_ROOT.'/custom/equipmentmanager/equipment_view.php?id='.$equip->rowid.'">';
-            print '<strong>'.$equip->equipment_number.'</strong>';
+            print '<strong>'.dol_escape_htmltag($equip->equipment_number).'</strong>';
             print '</a>';
             print ' - ';
             if (isset($type_labels[$equip->equipment_type])) {

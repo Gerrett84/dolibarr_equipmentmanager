@@ -582,7 +582,7 @@ if ($object->id > 0) {
                 print '<td>';
                 print '<a href="'.DOL_URL_ROOT.'/custom/equipmentmanager/equipment_view.php?id='.$equipment->id.'" target="_blank">';
                 print img_object('', 'generic', 'class="pictofixedwidth"');
-                print '<strong>'.$equipment->equipment_number.'</strong>';
+                print '<strong>'.dol_escape_htmltag($equipment->equipment_number).'</strong>';
                 print '</a>';
                 print '</td>';
 
@@ -745,7 +745,7 @@ if ($object->id > 0) {
             print '<td>';
             print '<a href="'.DOL_URL_ROOT.'/custom/equipmentmanager/equipment_view.php?id='.$equipment->id.'" target="_blank">';
             print img_object('', 'generic', 'class="pictofixedwidth"');
-            print '<strong>'.$equipment->equipment_number.'</strong>';
+            print '<strong>'.dol_escape_htmltag($equipment->equipment_number).'</strong>';
             print '</a>';
             print '</td>';
             
@@ -832,7 +832,7 @@ if ($object->id > 0) {
             print '<td>';
             print '<a href="'.DOL_URL_ROOT.'/custom/equipmentmanager/equipment_view.php?id='.$equipment->id.'" target="_blank">';
             print img_object('', 'generic', 'class="pictofixedwidth"');
-            print '<strong>'.$equipment->equipment_number.'</strong>';
+            print '<strong>'.dol_escape_htmltag($equipment->equipment_number).'</strong>';
             print '</a>';
             print '</td>';
             

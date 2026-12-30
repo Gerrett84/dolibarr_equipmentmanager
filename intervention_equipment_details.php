@@ -724,7 +724,7 @@ if ($object->id > 0) {
         } else {
             print '○ ';
         }
-        print $eq_temp->equipment_number.' - '.$eq_temp->label;
+        print dol_escape_htmltag($eq_temp->equipment_number.' - '.$eq_temp->label);
         print '</option>';
     }
     print '</select>';
@@ -758,7 +758,7 @@ if ($object->id > 0) {
         print '</tr>';
 
         print '<tr><td class="titlefield">'.$langs->trans("EquipmentNumber").'</td><td>';
-        print '<strong>'.$equipment->equipment_number.'</strong>';
+        print '<strong>'.dol_escape_htmltag($equipment->equipment_number).'</strong>';
         print '</td></tr>';
 
         print '<tr><td>'.$langs->trans("Label").'</td><td>';
@@ -1008,7 +1008,7 @@ document.getElementById("work_end_time") && document.getElementById("work_end_ti
 
                 foreach ($defectMaterials as $mat) {
                     print '<tr class="oddeven">';
-                    print '<td>['.$mat->product_ref.'] '.$mat->product_label.'</td>';
+                    print '<td>['.dol_escape_htmltag($mat->product_ref).'] '.dol_escape_htmltag($mat->product_label).'</td>';
                     print '<td class="center">'.intval($mat->qty).'</td>';
                     print '<td class="center">';
                     print '<a href="'.$_SERVER["PHP_SELF"].'?id='.$object->id.'&equipment_id='.$equipment_id.'&action=delete_defect_material&defect_material_id='.$mat->id.'&entry_id='.$editEntry->id.'&token='.newToken().'" onclick="return confirm(\''.$langs->trans('ConfirmDelete').'\');">';

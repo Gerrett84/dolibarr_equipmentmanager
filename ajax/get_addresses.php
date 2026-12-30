@@ -24,6 +24,12 @@ if (!$res) {
 
 header('Content-Type: application/json');
 
+if (empty($user->admin) && !$user->hasRight('equipmentmanager', 'equipment', 'read')) {
+    http_response_code(403);
+    echo json_encode(array());
+    exit;
+}
+
 dol_include_once('/equipmentmanager/class/equipment.class.php');
 
 if (!Equipment::isObjectAddressMigrated()) {
