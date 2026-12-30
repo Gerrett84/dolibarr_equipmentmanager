@@ -18,7 +18,7 @@ if (!$res) {
 
 // Only allow relative URLs within this module (prevent open redirect + XSS)
 $rawUrl = isset($_GET['url']) ? $_GET['url'] : '';
-if (empty($rawUrl) || preg_match('/^https?:\/\//i', $rawUrl) || strpos($rawUrl, '..') !== false) {
+if (!is_string($rawUrl) || !preg_match('#^(pdf_proxy|pdf_preview|acceptance_protocol|completion_notice)\.php\?[^\\\\\x00-\x20]*$#D', $rawUrl)) {
     http_response_code(400);
     exit('Invalid URL');
 }

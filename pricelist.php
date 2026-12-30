@@ -95,14 +95,14 @@ if ($action === 'delete_item' && $item_id > 0 && $user->rights->equipmentmanager
     exit;
 }
 
-if ($action === 'move_up' && $item_id > 0) {
+if ($action === 'move_up' && $item_id > 0 && $user->rights->equipmentmanager->equipment->write) {
     $item = new PriceListItem($db);
     if ($item->fetch($item_id) > 0) $item->moveUp($item->list_type);
     header("Location: ".$_SERVER["PHP_SELF"]."?tab=".$tab);
     exit;
 }
 
-if ($action === 'move_down' && $item_id > 0) {
+if ($action === 'move_down' && $item_id > 0 && $user->rights->equipmentmanager->equipment->write) {
     $item = new PriceListItem($db);
     if ($item->fetch($item_id) > 0) $item->moveDown($item->list_type);
     header("Location: ".$_SERVER["PHP_SELF"]."?tab=".$tab);

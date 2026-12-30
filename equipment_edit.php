@@ -299,7 +299,7 @@ print '</td></tr>';
 $display = ($current_mode == 'manual') ? 'table-row' : 'none';
 print '<tr id="equipment_number_field" style="display:'.$display.';">'; 
 print '<td class="fieldrequired">'.$langs->trans("EquipmentNumber").'</td><td>';
-print '<input type="text" name="equipment_number" id="equipment_number" size="30" placeholder="A000123" value="'.$object->equipment_number.'"'.($current_mode == 'manual' ? ' required' : '').'>';
+print '<input type="text" name="equipment_number" id="equipment_number" size="30" placeholder="A000123" value="'.dol_escape_htmltag($object->equipment_number).'"'.($current_mode == 'manual' ? ' required' : '').'>';
 print '</td></tr>';
 
 // Label

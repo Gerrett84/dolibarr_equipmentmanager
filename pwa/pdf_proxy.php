@@ -68,7 +68,8 @@ if ($moduleSubdir === 'ficheinter') {
         $allowed = !empty($user->admin) || $user->hasRight('ficheinter', 'lire');
     }
     if (!$allowed) { http_response_code(403); exit('Access denied'); }
-} elseif (!eqmUserHasPwaPermission($user)) {
+} elseif (empty($user->admin)) {
+    // Signatures of technicians, internal files: nothing the app loads from here
     http_response_code(403);
     exit('Access denied');
 }
@@ -88,6 +89,7 @@ $mime = [
     'm4v'  => 'video/x-m4v',
 ][$ext] ?? 'application/octet-stream';
 
+header('X-Content-Type-Options: nosniff');
 header('Content-Type: ' . $mime);
 header('Content-Disposition: ' . ($attachment ? 'attachment' : 'inline') . '; filename="' . basename($fullPath) . '"');
 header('Cache-Control: private, max-age=300');
