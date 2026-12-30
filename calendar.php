@@ -54,10 +54,10 @@ if ($calUser === null) {
     exit('Access denied. Invalid, outdated or missing token - please subscribe again from your profile or the PWA settings.');
 }
 
-// Query open service orders with dates
+// Query service orders with dates: all open ones, finished ones of the last 12 months
 dol_include_once('/equipmentmanager/class/equipment.class.php');
 Equipment::ensureInterventionAddressTable($db);
-$sql  = "SELECT f.rowid, f.ref, f.dateo, f.datee, f.description,";
+$sql  = "SELECT f.rowid, f.ref, f.dateo, f.datee, f.description, f.fk_statut,";
 $sql .= " s.nom as societe_name,";
 $sql .= " u.firstname as tech_firstname, u.lastname as tech_lastname,";
 $sql .= " MIN(addr_s.address) as obj_address,";
@@ -77,7 +77,10 @@ $sql .= " LEFT JOIN ".MAIN_DB_PREFIX."equipmentmanager_intervention_address as i
 $sql .= " LEFT JOIN ".MAIN_DB_PREFIX."societe as addr_s ON addr_s.rowid = COALESCE(ia.fk_address, eq.fk_address)";
 $sql .= " WHERE f.entity IN (".getEntity('intervention').")";
 $sql .= " AND ".eqmInterventionAccessSql($calUser, 'f');   // only orders the user is assigned to
-$sql .= " AND f.fk_statut IN (0, 1)";   // open service orders only
+// Finished orders (2 = billed, 3 = closed) stay in the calendar, otherwise the subscribed
+// calendar removes the appointment as soon as the order is closed
+$sql .= " AND (f.fk_statut IN (0, 1)";
+$sql .= " OR (f.fk_statut IN (2, 3) AND f.dateo >= '".$db->idate(dol_time_plus_duree(dol_now(), -12, 'm'))."'))";
 $sql .= " AND f.dateo IS NOT NULL";
 $sql .= " GROUP BY f.rowid";
 $sql .= " ORDER BY f.dateo ASC";
@@ -95,9 +98,12 @@ function icsDate($ts) {
 // ICS helper: fold long lines per RFC 5545 (max 75 octets)
 function icsFold($str) {
     $out = '';
-    while (strlen($str) > 75) {
-        $out .= substr($str, 0, 75)."\r\n ";
-        $str = substr($str, 75);
+    $limit = 75;
+    while (strlen($str) > $limit) {
+        $part = mb_strcut($str, 0, $limit, 'UTF-8');
+        $out .= $part."\r\n ";
+        $str = substr($str, strlen($part));
+        $limit = 74; // the leading space of a continuation line counts
     }
     $out .= $str;
     return $out;
@@ -158,7 +164,8 @@ if ($resql) {
         }
 
         // Summary: "INT-0001 – Objektname" (fallback: Adresse, then Kundenname)
-        $summary = $obj->ref;
+        // Finished orders are marked with a check mark
+        $summary = ((int) $obj->fk_statut >= 2 ? "\u{2713} " : '').$obj->ref;
         $objName = trim($obj->obj_name);
         if ($objName) {
             $summary .= ' - '.$objName;
