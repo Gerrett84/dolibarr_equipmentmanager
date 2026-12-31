@@ -1049,3 +1049,24 @@ EqmOrderTypeNone=Bitte wählen
 EqmOrderTypeMixed=Gemischt (älterer Auftrag)
 EqmAppOnly=Konten nur für die App
 EqmAppOnlyHelp=Benutzer dieser Gruppen (z. B. Subunternehmer) arbeiten nur in der App. Im Dolibarr-Backend sehen sie nichts außer einem Link zur App. Admins sind nie betroffen.
+
+# Erste Seite des Serviceauftrags, Reiter, neue Anlage aus einem Vorgang
+EqmTabEquipments=Anlagen
+EqmFieldTechnician=Techniker
+EqmFieldContactClient=Ansprechpartner Auftraggeber
+EqmFieldContactOnsite=Ansprechpartner vor Ort
+EqmContactFromOrder=aus Auftrag/Angebot
+EqmContactFromAddress=aus der Objektadresse
+EqmLinkToOrder=Verknüpfen mit
+EqmNewEquipmentOtherAddress=Die Anlage muss zur Objektadresse des Vorgangs gehören
+EqmNewEquipmentNotLinked=Die Anlage wurde angelegt, konnte aber nicht verknüpft werden
+EqmOrderTypeLocked=Freigegeben und mit Anlagen: erst zurück auf Entwurf
+EqmBackTo=Zurück zu
+EqmBackEquipment=Anlage
+EqmBackList=Liste
+EqmBackServiceOrders=Serviceaufträge
+EqmBackEquipments=Anlagenliste
+EqmBackByAddress=Anlagen nach Objektadresse
+EqmBackMaintenance=Wartungsübersicht
+EqmBackMap=Karte
+EqmBackCalendar=Kalender

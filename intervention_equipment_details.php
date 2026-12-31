@@ -573,6 +573,33 @@ $form = new Form($db);
 
 llxHeader('', $langs->trans('Intervention'));
 
+// Shown in a frame on the card of the service order: only the report itself; links that leave
+// the report open in the whole window
+print '<style>
+html.eqm-embedded #id-top, html.eqm-embedded .side-nav-vert, html.eqm-embedded #id-left,
+html.eqm-embedded div.tabs, html.eqm-embedded div.arearef, html.eqm-embedded .underbanner { display: none !important; }
+html.eqm-embedded #id-container, html.eqm-embedded #id-right { display: block !important; width: 100% !important; padding: 0 !important; margin: 0 !important; }
+html.eqm-embedded div.tabBar { border: 0 !important; margin: 0 !important; padding: 0 !important; }
+html.eqm-embedded .fiche { margin: 0 !important; }
+html.eqm-embedded, html.eqm-embedded body { min-height: 0 !important; background: transparent; }
+</style>';
+print '<script nonce="'.getNonce().'">
+(function() {
+    var inside = false;
+    try { inside = window.self !== window.top && /\/fichinter\/card\.php$/.test(window.parent.location.pathname); } catch (e) {}
+    if (!inside) return;
+    document.documentElement.classList.add("eqm-embedded");
+    document.addEventListener("click", function(event) {
+        var link = event.target.closest("a[href]");
+        if (!link || link.target) return;
+        var href = link.getAttribute("href");
+        if (href && href.charAt(0) !== "#" && href.indexOf("javascript:") !== 0 && href.indexOf("intervention_equipment_details.php") < 0) {
+            link.target = "_parent";
+        }
+    }, true);
+})();
+</script>';
+
 if ($object->id > 0) {
     $head = fichinter_prepare_head($object);
 
@@ -594,6 +621,12 @@ if ($object->id > 0) {
     print '</div>';
 
     print dol_get_fiche_end();
+
+    dol_include_once('/equipmentmanager/lib/order_equipment.lib.php');
+    $newButton = eqmNewEquipmentButton('fichinter', $object->id, 'report');
+    if ($newButton !== '') {
+        print '<div style="margin-bottom:10px;">'.$newButton.'</div>';
+    }
 
     // Get linked equipment with link_type
     $sql = "SELECT l.fk_equipment, l.link_type";

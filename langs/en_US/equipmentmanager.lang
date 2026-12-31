@@ -498,3 +498,24 @@ EqmOrderTypeNone=Please choose
 EqmOrderTypeMixed=Mixed (older order)
 EqmAppOnly=Accounts for the app only
 EqmAppOnlyHelp=Users of these groups (e.g. subcontractors) work in the app only. In the Dolibarr backend they see nothing but a link to the app. Admins are never affected.
+
+# First page of the service order, tabs, new equipment from an order
+EqmTabEquipments=Equipment
+EqmFieldTechnician=Technician
+EqmFieldContactClient=Client contact
+EqmFieldContactOnsite=On-site contact
+EqmContactFromOrder=from order/quote
+EqmContactFromAddress=from the object address
+EqmLinkToOrder=Link to
+EqmNewEquipmentOtherAddress=The equipment must belong to the object address of the order
+EqmNewEquipmentNotLinked=The equipment was created but could not be linked
+EqmOrderTypeLocked=Released and with equipment: set back to draft first
+EqmBackTo=Back to
+EqmBackEquipment=Equipment
+EqmBackList=list
+EqmBackServiceOrders=Service orders
+EqmBackEquipments=Equipment list
+EqmBackByAddress=Equipment by address
+EqmBackMaintenance=Maintenance overview
+EqmBackMap=Map
+EqmBackCalendar=Calendar

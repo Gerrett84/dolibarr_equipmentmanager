@@ -88,10 +88,16 @@ function eqmOrderType($db, $element, $id)
  */
 function eqmSetOrderType($db, $element, $id, $type)
 {
-    if (!isset(eqmOrderTypes()[$type]) || (int) $id <= 0) {
+    if ((int) $id <= 0) {
         return false;
     }
     list($links, $col, $extra) = eqmOrderTypeTables($element);
+    if ($type === '' && eqmOrderLinkCount($db, $element, $id) === 0) {
+        return (bool) $db->query("UPDATE ".$extra." SET ".EQM_ORDER_TYPE_FIELD." = NULL WHERE fk_object = ".(int) $id);
+    }
+    if (!isset(eqmOrderTypes()[$type])) {
+        return false;
+    }
     $res = $db->query("SELECT rowid FROM ".$extra." WHERE fk_object = ".(int) $id);
     if ($res && $db->num_rows($res)) {
         $db->query("UPDATE ".$extra." SET ".EQM_ORDER_TYPE_FIELD." = '".$db->escape($type)."' WHERE fk_object = ".(int) $id);
@@ -100,6 +106,47 @@ function eqmSetOrderType($db, $element, $id, $type)
     }
 
     return (bool) $db->query("UPDATE ".$links." SET link_type = '".$db->escape($type)."' WHERE ".$col." = ".(int) $id);
+}
+
+/**
+ * May the order type still be changed? Drafts always, released documents while no equipment
+ * is linked
+ *
+ * @param DoliDB       $db     Database handler
+ * @param CommonObject $object Quote, order or service order
+ * @return bool
+ */
+function eqmOrderTypeChangeable($db, $object)
+{
+    $status = isset($object->statut) ? (int) $object->statut : (int) ($object->status ?? 0);
+
+    return $status === 0 || eqmOrderLinkCount($db, $object->element, $object->id) === 0;
+}
+
+/** @return int Number of equipment of an order */
+function eqmOrderLinkCount($db, $element, $id)
+{
+    list($links, $col) = eqmOrderTypeTables($element);
+    $res = $db->query("SELECT COUNT(*) AS nb FROM ".$links." WHERE ".$col." = ".(int) $id);
+
+    return ($res && ($row = $db->fetch_object($res))) ? (int) $row->nb : 0;
+}
+
+/** @return string Select of the order type, with an empty entry while it may stay open */
+function eqmOrderTypeSelect($db, $element, $id, $disabled = false)
+{
+    global $langs;
+
+    $type = eqmOrderType($db, $element, $id);
+    $out = '<select name="order_type" class="flat minwidth150"'.($disabled ? ' disabled' : '').'>';
+    if ($type === '' || $type === 'mixed' || eqmOrderLinkCount($db, $element, $id) === 0) {
+        $out .= '<option value="">'.$langs->trans($type === 'mixed' ? 'EqmOrderTypeMixed' : 'EqmOrderTypeNone').'</option>';
+    }
+    foreach (eqmOrderTypes() as $code => $key) {
+        $out .= '<option value="'.$code.'"'.($type === $code ? ' selected' : '').'>'.$langs->trans($key).'</option>';
+    }
+
+    return $out.'</select>';
 }
 
 /**
@@ -119,20 +166,18 @@ function eqmPrintOrderTypeBar($db, $element, $id, $canEdit)
     $langs->load('equipmentmanager@equipmentmanager');
     $type = eqmOrderType($db, $element, $id);
 
+    dol_include_once('/equipmentmanager/lib/order_equipment.lib.php');
     print '<form method="POST" action="'.$_SERVER['PHP_SELF'].'?id='.(int) $id.'" style="margin-bottom:10px;">';
     print '<input type="hidden" name="token" value="'.newToken().'">';
     print '<input type="hidden" name="action" value="set_order_type">';
     print '<strong>'.$langs->trans('EqmOrderType').':</strong> ';
-    print '<select name="order_type" class="flat minwidth150"'.($canEdit ? '' : ' disabled').'>';
-    if ($type === '' || $type === 'mixed') {
-        print '<option value="">'.$langs->trans($type === 'mixed' ? 'EqmOrderTypeMixed' : 'EqmOrderTypeNone').'</option>';
-    }
-    foreach (eqmOrderTypes() as $code => $key) {
-        print '<option value="'.$code.'"'.($type === $code ? ' selected' : '').'>'.$langs->trans($key).'</option>';
-    }
-    print '</select> ';
+    print eqmOrderTypeSelect($db, $element, $id, !$canEdit).' ';
     if ($canEdit) {
         print '<input type="submit" class="button smallpaddingimp" value="'.$langs->trans('Save').'">';
+    }
+    print ' &nbsp; '.eqmNewEquipmentButton($element, $id);
+    if (!$canEdit) {
+        print ' <span class="opacitymedium">'.$langs->trans('EqmOrderTypeLocked').'</span>';
     }
     print '</form>';
 

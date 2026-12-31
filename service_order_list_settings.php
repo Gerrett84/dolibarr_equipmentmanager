@@ -55,6 +55,7 @@ $action = GETPOST('action', 'aZ09');
 if ($action == 'save_sol_columns') {
     $cols = array(
         'EQUIPMENTMANAGER_SOL_COL_TERMIN',
+        'EQUIPMENTMANAGER_SOL_COL_ORDERTYPE',
         'EQUIPMENTMANAGER_SOL_COL_OBJADDRESS',
         'EQUIPMENTMANAGER_SOL_COL_NBANLAGEN',
         'EQUIPMENTMANAGER_SOL_COL_TYPES',
@@ -84,6 +85,7 @@ print '<input type="hidden" name="action" value="save_sol_columns">';
 print '<table class="noborder centpercent">';
 
 $solCols = array(
+    'EQUIPMENTMANAGER_SOL_COL_ORDERTYPE'   => array('label' => $langs->trans('EqmOrderType'),               'default' => '1'),
     'EQUIPMENTMANAGER_SOL_COL_TERMIN'      => array('label' => $langs->trans('Termin'),                     'default' => '1'),
     'EQUIPMENTMANAGER_SOL_COL_OBJADDRESS'  => array('label' => $langs->trans('ServiceOrderColObjAddress'),  'default' => '1'),
     'EQUIPMENTMANAGER_SOL_COL_NBANLAGEN'   => array('label' => $langs->trans('ServiceOrderColNbAnlagen'),   'default' => '0'),

@@ -35,10 +35,12 @@ class EqmOrderContacts
      */
     public static function ensureOnsiteRole($db)
     {
-        $sql = "INSERT IGNORE INTO ".MAIN_DB_PREFIX."c_type_contact (element, source, code, libelle, active, module, position)";
-        $sql .= " VALUES ('fichinter', 'external', '".self::ONSITE_CODE."', 'Ansprechpartner vor Ort', 1, NULL, 60)";
-        if (!$db->query($sql)) {
-            return -1;
+        foreach (array('propal', 'commande', 'fichinter') as $element) {
+            $sql = "INSERT IGNORE INTO ".MAIN_DB_PREFIX."c_type_contact (element, source, code, libelle, active, module, position)";
+            $sql .= " VALUES ('".$element."', 'external', '".self::ONSITE_CODE."', 'Ansprechpartner vor Ort', 1, NULL, 60)";
+            if (!$db->query($sql)) {
+                return -1;
+            }
         }
         return self::onsiteRoleId($db, false);
     }
@@ -124,11 +126,51 @@ class EqmOrderContacts
             return null;
         }
         $contact = self::contactWithRole($db, 'fichinter', array($fichinterId), self::ONSITE_CODE);
+        if (!$contact) {
+            $contact = self::inheritedContact($db, 'fichinter', $fichinterId, self::ONSITE_CODE);
+        }
+        return $contact ?: self::addressContact($db, Equipment::getInterventionAddressId($db, $fichinterId));
+    }
+
+    /**
+     * Contact of a role on the documents a document was made from (service order: order and
+     * quote, order: quote)
+     *
+     * @param DoliDB $db      Database handler
+     * @param string $element Element of the document
+     * @param int    $id      Document id
+     * @param string $code    Contact role
+     * @return Contact|null
+     */
+    public static function inheritedContact($db, $element, $id, $code)
+    {
+        if ($element === 'commande') {
+            return self::contactWithRole($db, 'propal', Equipment::getLinkedDocumentIds($db, 'commande', $id, 'propal'), $code);
+        }
+        if ($element !== 'fichinter') {
+            return null;
+        }
+        $orders = Equipment::getLinkedDocumentIds($db, 'fichinter', $id, 'commande');
+        $contact = self::contactWithRole($db, 'commande', $orders, $code);
         if ($contact) {
             return $contact;
         }
+        $quotes = Equipment::getLinkedDocumentIds($db, 'fichinter', $id, 'propal');
+        foreach ($orders as $orderId) {
+            $quotes = array_merge($quotes, Equipment::getLinkedDocumentIds($db, 'commande', $orderId, 'propal'));
+        }
+        return self::contactWithRole($db, 'propal', $quotes, $code);
+    }
 
-        $addressId = Equipment::getInterventionAddressId($db, $fichinterId);
+    /**
+     * On-site contact of an Objektadresse: its contact with that default role, else its only contact
+     *
+     * @param DoliDB $db        Database handler
+     * @param int    $addressId Company id
+     * @return Contact|null
+     */
+    public static function addressContact($db, $addressId)
+    {
         if ($addressId <= 0) {
             return null;
         }
@@ -144,7 +186,6 @@ class EqmOrderContacts
             }
         }
 
-        // The only contact of the Objektadresse
         $sql = "SELECT rowid AS id FROM ".MAIN_DB_PREFIX."socpeople";
         $sql .= " WHERE fk_soc = ".((int) $addressId)." AND statut = 1 LIMIT 2";
         $res = $db->query($sql);

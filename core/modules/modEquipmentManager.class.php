@@ -586,16 +586,16 @@ class modEquipmentManager extends DolibarrModules
         // Tabs
         $this->tabs = array(
             // Equipment tab auf Intervention
-            'intervention:+equipmentmanager_equipment:Equipment:equipmentmanager@equipmentmanager:$user->hasRight("equipmentmanager", "equipment", "read"):/equipmentmanager/intervention_equipment.php?id=__ID__',
+            'intervention:+equipmentmanager_equipment:EqmTabEquipments:equipmentmanager@equipmentmanager:$user->hasRight("equipmentmanager", "equipment", "read"):/equipmentmanager/intervention_equipment.php?id=__ID__',
 
             // Service Report tab auf Intervention - v1.6
             'intervention:+equipmentmanager_service_report:ServiceReport:equipmentmanager@equipmentmanager:$user->hasRight("equipmentmanager", "equipment", "read"):/equipmentmanager/intervention_equipment_details.php?id=__ID__',
 
             // Equipment tab auf Propal (Angebot) - v4.4
-            'propal:+equipmentmanager:Equipment:equipmentmanager@equipmentmanager:$user->hasRight("propal", "lire"):/equipmentmanager/propal_equipment.php?id=__ID__',
+            'propal:+equipmentmanager:EqmTabEquipments:equipmentmanager@equipmentmanager:$user->hasRight("propal", "lire"):/equipmentmanager/propal_equipment.php?id=__ID__',
 
             // Equipment tab auf Commande (Auftrag) - v4.4
-            'order:+equipmentmanager:Equipment:equipmentmanager@equipmentmanager:$user->hasRight("commande", "lire"):/equipmentmanager/commande_equipment.php?id=__ID__',
+            'order:+equipmentmanager:EqmTabEquipments:equipmentmanager@equipmentmanager:$user->hasRight("commande", "lire"):/equipmentmanager/commande_equipment.php?id=__ID__',
         );
 
         $this->dictionaries = array();
