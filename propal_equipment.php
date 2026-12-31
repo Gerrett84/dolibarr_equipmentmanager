@@ -49,6 +49,8 @@ if (!$permissiontoread) {
     accessforbidden();
 }
 
+dol_include_once('/equipmentmanager/lib/order_equipment.lib.php');
+
 /*
  * Actions
  */
@@ -81,13 +83,26 @@ if ($action == 'set_address' && $permissiontoadd) {
     exit;
 }
 
+// Contact persons, changed on the card
+if ($action == 'set_contact' && $permissiontoadd && $object->id > 0 && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    dol_include_once('/equipmentmanager/lib/order_contact_fields.lib.php');
+    if (eqmSetContactField($db, $object, GETPOST('which', 'aZ09'), GETPOSTINT('contact_id'), $user)) {
+        setEventMessages($langs->trans('RecordSaved'), null, 'mesgs');
+    } else {
+        setEventMessages($object->error ?: $db->lasterror(), null, 'errors');
+    }
+    header("Location: ".eqmOrderCardUrl('propal', $object->id));
+    exit;
+}
+
 // Order type: applies to all equipment of the order
 dol_include_once('/equipmentmanager/lib/order_type.lib.php');
 if ($action == 'set_order_type' && $permissiontoadd && $object->id > 0) {
-    if ((int) $object->statut === 0 && eqmSetOrderType($db, 'propal', $object->id, GETPOST('order_type', 'aZ09'))) {
+    if (eqmOrderTypeChangeable($db, $object) && eqmSetOrderType($db, 'propal', $object->id, GETPOST('order_type', 'aZ09'))) {
         setEventMessages($langs->trans('RecordSaved'), null, 'mesgs');
     }
-    header("Location: ".$_SERVER["PHP_SELF"]."?id=".$object->id);
+    dol_include_once('/equipmentmanager/lib/order_contact_fields.lib.php');
+    header("Location: ".(GETPOST('backto', 'aZ09') === 'card' ? eqmOrderCardUrl('propal', $object->id) : $_SERVER["PHP_SELF"]."?id=".$object->id));
     exit;
 }
 
@@ -221,7 +236,7 @@ if ($object->id > 0) {
     print '<div class="underbanner clearboth"></div>';
     print '</div>';
 
-    eqmPrintOrderTypeBar($db, 'propal', $object->id, $permissiontoadd && (int) $object->statut === 0);
+    eqmPrintOrderTypeBar($db, 'propal', $object->id, $permissiontoadd && eqmOrderTypeChangeable($db, $object));
     print dol_get_fiche_end();
 
     // Get customer's equipment
@@ -363,6 +378,7 @@ if ($object->id > 0) {
 
             // Actions
             print '<td class="center nowraponall">';
+            print eqmEquipmentRowActions($object, $link->fk_equipment, $link->link_type);
             if ($permissiontoadd) {
                 print '<a href="'.$_SERVER["PHP_SELF"].'?id='.$object->id.'&action=unlink&equipment_id='.$link->fk_equipment.'&token='.newToken().'" onclick="return confirm(\''.$langs->trans('ConfirmUnlinkEquipment').'\');">';
                 print img_delete();

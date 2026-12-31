@@ -21,6 +21,7 @@ require_once DOL_DOCUMENT_ROOT.'/fichinter/class/fichinter.class.php';
 require_once DOL_DOCUMENT_ROOT.'/core/lib/fichinter.lib.php';
 dol_include_once('/equipmentmanager/class/equipment.class.php');
 dol_include_once('/equipmentmanager/class/documentequipmentlink.class.php');
+dol_include_once('/equipmentmanager/lib/order_equipment.lib.php');
 
 $langs->loadLangs(array('interventions', 'equipmentmanager@equipmentmanager'));
 
@@ -113,13 +114,26 @@ if ($action == 'set_address' && $permissiontoadd) {
     exit;
 }
 
+// Technician and contact persons, changed on the card of the order
+if ($action == 'set_contact' && $permissiontoadd && $object->id > 0 && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    dol_include_once('/equipmentmanager/lib/order_contact_fields.lib.php');
+    if (eqmSetContactField($db, $object, GETPOST('which', 'aZ09'), GETPOSTINT('contact_id'), $user)) {
+        setEventMessages($langs->trans('RecordSaved'), null, 'mesgs');
+    } else {
+        setEventMessages($object->error ?: $db->lasterror(), null, 'errors');
+    }
+    header("Location: ".DOL_URL_ROOT."/fichinter/card.php?id=".$object->id);
+    exit;
+}
+
 // Order type: applies to all equipment of the order
 dol_include_once('/equipmentmanager/lib/order_type.lib.php');
 if ($action == 'set_order_type' && $permissiontoadd && $object->id > 0) {
-    if ((int) $object->statut === 0 && eqmSetOrderType($db, 'fichinter', $object->id, GETPOST('order_type', 'aZ09'))) {
+    if (eqmOrderTypeChangeable($db, $object) && eqmSetOrderType($db, 'fichinter', $object->id, GETPOST('order_type', 'aZ09'))) {
         setEventMessages($langs->trans('RecordSaved'), null, 'mesgs');
     }
-    header("Location: ".$_SERVER["PHP_SELF"]."?id=".$object->id);
+    dol_include_once('/equipmentmanager/lib/order_contact_fields.lib.php');
+    header("Location: ".(GETPOST('backto', 'aZ09') === 'card' ? eqmOrderCardUrl('fichinter', $object->id) : $_SERVER["PHP_SELF"]."?id=".$object->id));
     exit;
 }
 
@@ -288,7 +302,7 @@ if ($object->id > 0) {
     print '<div class="underbanner clearboth"></div>';
     print '</div>';
     
-    eqmPrintOrderTypeBar($db, 'fichinter', $object->id, $permissiontoadd && (int) $object->statut === 0);
+    eqmPrintOrderTypeBar($db, 'fichinter', $object->id, $permissiontoadd && eqmOrderTypeChangeable($db, $object));
     print dol_get_fiche_end();
 
     // Check for linked Commande with equipment
@@ -773,6 +787,7 @@ if ($object->id > 0) {
             print '</td>';
             
             print '<td class="center">';
+            print eqmEquipmentRowActions($object, $equipment->id, $linked_equipment[$equipment->id]);
             if ($permissiontoadd) {
                 print '<a href="'.$_SERVER["PHP_SELF"].'?id='.$object->id.'&action=unlink&equipment_id='.$equipment->id.'&token='.newToken().'">';
                 print img_delete($langs->trans('Unlink'));
@@ -860,6 +875,7 @@ if ($object->id > 0) {
             print '</td>';
             
             print '<td class="center">';
+            print eqmEquipmentRowActions($object, $equipment->id, $linked_equipment[$equipment->id]);
             if ($permissiontoadd) {
                 print '<a href="'.$_SERVER["PHP_SELF"].'?id='.$object->id.'&action=unlink&equipment_id='.$equipment->id.'&token='.newToken().'">';
                 print img_delete($langs->trans('Unlink'));

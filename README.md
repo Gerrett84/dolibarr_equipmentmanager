@@ -1,6 +1,6 @@
 # Dolibarr Equipment Manager
 
-**Version 6.3.10** | Professionelle Anlagenverwaltung mit PWA, Checklisten & Wartungsplanung
+**Version 6.4.0** | Professionelle Anlagenverwaltung mit PWA, Checklisten & Wartungsplanung
 
 [![Dolibarr](https://img.shields.io/badge/Dolibarr-16.0%2B-blue.svg)](https://www.dolibarr.org)
 [![License](https://img.shields.io/badge/license-GPL--3.0-green.svg)](LICENSE)
@@ -11,6 +11,14 @@
 -----
 
 ## Features
+
+### NEU in v6.4.0: Alles Wichtige auf der ersten Seite
+
+- **Angebot, Auftrag und Serviceauftrag gleich aufgebaut:** Auftragsart, Objektadresse, Ansprechpartner und (beim Serviceauftrag) Techniker direkt beim Anlegen und auf der ersten Seite wählbar
+- **Servicebericht auf der Karte** des Serviceauftrags; der eigene Reiter entfällt
+- **Reiter „Anlagen“** mit Anzahl, neue Reiter-Reihenfolge und Knopf „Neue Anlage“ direkt aus dem Beleg
+- **Auftragsart** als Spalte in der Serviceauftragsübersicht und änderbar, solange der Beleg Entwurf ist oder keine Anlagen hat
+- **„Zurück zu …“** führt dorthin, wo man hergekommen ist
 
 ### NEU in v6.3.10: Sicherheitsupdate
 
@@ -459,6 +467,16 @@ chmod -R 755 equipmentmanager
 -----
 
 ## Changelog
+
+### v6.4.0 (2027-01-01)
+
+> **Update-Hinweis:** Modulordner ersetzen, das Modul **einmal aus- und wieder einschalten** (neuer Trigger und Reiter) und auf den Geräten die PWA einmal online öffnen.
+
+- Angebot, Auftrag, Serviceauftrag: gleiche Felder in gleicher Reihenfolge (Auftragsart, Objektadresse, Ansprechpartner Auftraggeber und vor Ort, Techniker, Pauschalauftrag), auch im Anlegeformular
+- Serviceauftrag: Servicebericht auf der ersten Seite, Eingabeblock für Arbeitszeilen ausgeblendet, „Freigeben“ auch ohne Zeilen
+- Reiter „Anlagen“ mit Anzahl, neue Reihenfolge, „Neue Anlage“ aus Beleg und Servicebericht
+- Auftragsart änderbar bei Entwurf oder ohne Anlagen; Spalte in der Serviceauftragsübersicht (abschaltbar)
+- „Zurück zu …“-Link; Wartungsübersicht und Karte öffnen im selben Tab
 
 ### v6.3.10 (2026-12-30)
 
@@ -1181,6 +1199,6 @@ GPL v3 oder höher
 
 -----
 
-**Current Version:** 6.3.10
-**Released:** Dezember 2026
+**Current Version:** 6.4.0
+**Released:** Januar 2027
 **Compatibility:** Dolibarr 16.0+ (getestet mit 22.x bis 24.0)

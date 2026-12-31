@@ -448,7 +448,7 @@ if ($resql) {
                     print '<tr class="oddeven">';
                     
                     print '<td>';
-                    print '<a href="'.DOL_URL_ROOT.'/custom/equipmentmanager/equipment_view.php?id='.$equip->rowid.'" target="_blank">';
+                    print '<a href="'.DOL_URL_ROOT.'/custom/equipmentmanager/equipment_view.php?id='.$equip->rowid.'">';
                     print img_object('', 'generic', 'class="pictofixedwidth"');
                     print '<strong>'.dol_escape_htmltag($equip->equipment_number).'</strong>';
                     print '</a>';
@@ -505,8 +505,8 @@ if ($resql) {
                                 print '<span class="badge badge-status4" style="background: #4caf50;">';
                                 print '<span class="fa fa-cog fa-spin"></span> '.$langs->trans('InProgress');
                                 print '</span><br>';
-                                print '<a href="'.DOL_URL_ROOT.'/fichinter/card.php?ref='.urlencode($int_obj->ref).'" target="_blank" style="font-size: 0.85em; white-space: nowrap;">';
-                                print '<span class="fa fa-external-link"></span> '.dol_escape_htmltag($int_obj->ref);
+                                print '<a href="'.DOL_URL_ROOT.'/fichinter/card.php?id='.((int) $int_obj->rowid).'" style="font-size: 0.85em; white-space: nowrap;">';
+                                print '<span class="fa fa-ambulance"></span> '.dol_escape_htmltag($int_obj->ref);
                                 print '</a>';
                             } else {
                                 // Status sagt "In Bearbeitung" aber kein Link gefunden

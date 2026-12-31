@@ -289,7 +289,7 @@ if (count($locations) > 0 || count($locations_to_geocode) > 0) {
         foreach ($loc['equipment'] as $eq) {
             $type_label = isset($type_labels[$eq->equipment_type]) ? $type_labels[$eq->equipment_type] : $eq->equipment_type;
             $popup_html .= '<li style="font-size: 12px;">';
-            $popup_html .= '<a href="'.DOL_URL_ROOT.'/custom/equipmentmanager/equipment_view.php?id='.$eq->rowid.'" target="_blank">';
+            $popup_html .= '<a href="'.DOL_URL_ROOT.'/custom/equipmentmanager/equipment_view.php?id='.$eq->rowid.'">';
             $popup_html .= dol_escape_htmltag($eq->equipment_number);
             $popup_html .= '</a>';
             $popup_html .= ' - '.dol_escape_htmltag($type_label);

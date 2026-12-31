@@ -76,6 +76,9 @@ if ($object->id > 0) {
     $head[0][0] = DOL_URL_ROOT.'/custom/equipmentmanager/equipment_view.php?id='.$object->id;
     $head[0][1] = $langs->trans("Card");
     $head[0][2] = 'card';
+    $h = 1;
+    // Tabs added by other modules
+    complete_head_from_modules($conf, $langs, $object, $head, $h, 'equipment@equipmentmanager');
     
     print dol_get_fiche_head($head, 'card', $langs->trans("Equipment"), -1, 'generic');
     

@@ -46,6 +46,30 @@ if (!$permissiontoadd) {
     accessforbidden();
 }
 
+// Created from a quote, order or service order: link it and go back there
+dol_include_once('/equipmentmanager/lib/order_equipment.lib.php');
+$linkto = GETPOST('linkto', 'aZ09');
+$back = GETPOST('back', 'aZ09');
+$context = null;
+if ($linkto !== '' && $object->id <= 0) {
+    $context = eqmOrderContext($db, $user, $linkto, GETPOSTINT('linkid'));
+    if (!$context) {
+        accessforbidden();
+    }
+    if ($back === 'report' && $linkto === 'fichinter') {
+        $context['url'] = DOL_URL_ROOT.'/fichinter/card.php?id='.((int) $context['order']->id); // the report is part of the card
+    }
+    if ($cancel) {
+        header('Location: '.$context['url']);
+        exit;
+    }
+    $linktype = $context['type'] !== '' ? $context['type'] : GETPOST('link_type', 'aZ09');
+    if ($action != 'add') {
+        $object->fk_soc = (int) $context['order']->socid;
+        $object->fk_address = $context['addressid'];
+    }
+}
+
 /*
  * Actions
  */
@@ -95,11 +119,36 @@ if ($action == 'add' && !$cancel) {
         setEventMessages($langs->trans("ErrorFieldRequired", $langs->transnoentitiesnoconv("ObjectAddress")), null, 'errors');
         $error++;
     }
+    if ($context && !isset(eqmOrderTypes()[$linktype])) {
+        setEventMessages($langs->trans("ErrorFieldRequired", $langs->transnoentitiesnoconv("EqmOrderType")), null, 'errors');
+        $error++;
+    }
+    // All equipment of an order belongs to one Objektadresse
+    if ($context && $context['addressid'] > 0 && $object->fk_address > 0 && (int) $object->fk_address !== $context['addressid']) {
+        setEventMessages($langs->trans("EqmNewEquipmentOtherAddress"), null, 'errors');
+        $error++;
+    }
 
     if (!$error) {
         $result = $object->create($user);
         if ($result > 0) {
             setEventMessages($langs->trans("EquipmentCreated"), null, 'mesgs');
+            if ($context) {
+                $url = $context['url'];
+                if (!eqmLinkNewEquipment($db, $user, $context, $result, $linktype)) {
+                    setEventMessages($langs->trans("EqmNewEquipmentNotLinked"), null, 'errors');
+                } else {
+                    // Other modules may continue with the new equipment (e.g. a plan for an installation)
+                    $hookaction = '';
+                    $parameters = array('equipmentid' => (int) $result, 'linktype' => $linktype);
+                    $hookmanager->executeHooks('eqmAfterNewEquipment', $parameters, $context['order'], $hookaction);
+                    if (!empty($hookmanager->resArray['url'])) {
+                        $url = $hookmanager->resArray['url'];
+                    }
+                }
+                header("Location: ".$url);
+                exit;
+            }
             header("Location: ".DOL_URL_ROOT.'/custom/equipmentmanager/equipment_view.php?id='.$result);
             exit;
         } else {
@@ -281,10 +330,30 @@ print '<input type="hidden" name="action" value="'.$action_form.'">';
 if ($object->id > 0) {
     print '<input type="hidden" name="id" value="'.$object->id.'">';
 }
+if ($context) {
+    print '<input type="hidden" name="linkto" value="'.dol_escape_htmltag($linkto).'">';
+    print '<input type="hidden" name="linkid" value="'.((int) $context['order']->id).'">';
+    print '<input type="hidden" name="back" value="'.dol_escape_htmltag($back).'">';
+}
 
 print dol_get_fiche_head();
 
 print '<table class="border centpercent tableforfieldcreate">'."\n";
+
+if ($context) {
+    print '<tr><td class="fieldrequired titlefieldcreate">'.$langs->trans("EqmLinkToOrder").'</td><td>';
+    print $context['order']->getNomUrl(1).' &nbsp; '.$langs->trans("EqmOrderType").': ';
+    if ($context['type'] !== '') {
+        print '<strong>'.$langs->trans(eqmOrderTypes()[$context['type']]).'</strong>';
+    } else {
+        print '<select name="link_type" class="flat minwidth150" required><option value=""></option>';
+        foreach (eqmOrderTypes() as $code => $key) {
+            print '<option value="'.$code.'"'.($linktype === $code ? ' selected' : '').'>'.$langs->trans($key).'</option>';
+        }
+        print '</select>';
+    }
+    print '</td></tr>';
+}
 
 // Equipment Number Mode
 print '<tr><td class="fieldrequired titlefieldcreate">'.$langs->trans("EquipmentNumberMode").'</td><td>';

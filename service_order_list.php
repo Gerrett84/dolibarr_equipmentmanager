@@ -89,6 +89,8 @@ $showTypes       = getDolGlobalString('EQUIPMENTMANAGER_SOL_COL_TYPES',       '0
 $showDescription = getDolGlobalString('EQUIPMENTMANAGER_SOL_COL_DESCRIPTION', '1') != '0';
 $showTech        = getDolGlobalString('EQUIPMENTMANAGER_SOL_COL_TECH',        '1') != '0';
 $showTermin      = getDolGlobalString('EQUIPMENTMANAGER_SOL_COL_TERMIN',      '1') != '0';
+$showOrderType   = getDolGlobalString('EQUIPMENTMANAGER_SOL_COL_ORDERTYPE',   '1') != '0';
+dol_include_once('/equipmentmanager/lib/order_type.lib.php');
 
 // ─── Build SQL ───────────────────────────────────────────────────────────────
 // GROUP BY f.rowid avoids duplicates from multiple equipment/detail rows
@@ -258,6 +260,7 @@ $colspan = 3; // Ref + Company + Date + Status (always visible) = 4, but we coun
 print '<thead><tr class="liste_titre">';
 print '<th class="liste_titre"><a href="?status='.(int)$status.$typeQs.'&sortfield=f.ref&sortorder='.($sortfield=='f.ref'&&$sortorder=='ASC'?'DESC':'ASC').'">'.$langs->trans('Ref').'</a></th>';
 print '<th class="liste_titre"><a href="?status='.(int)$status.$typeQs.'&sortfield=s.nom&sortorder='.($sortfield=='s.nom'&&$sortorder=='ASC'?'DESC':'ASC').'">'.$langs->trans('Company').'</a></th>';
+if ($showOrderType)   { print '<th class="liste_titre">'.$langs->trans('EqmOrderType').'</th>'; }
 if ($showObjAddress)  { print '<th class="liste_titre">'.$langs->trans('ServiceOrderColObjAddress').'</th>'; }
 if ($showDescription) { print '<th class="liste_titre">'.$langs->trans('ServiceOrderColDescription').'</th>'; }
 if ($showNbAnlagen)   { print '<th class="liste_titre center">'.$langs->trans('ServiceOrderColNbAnlagen').'</th>'; }
@@ -277,7 +280,7 @@ $statusLabels = array(
 
 if ($resql) {
     $num = $db->num_rows($resql);
-    $totalCols = 3 + ($showObjAddress?1:0) + ($showDescription?1:0) + ($showNbAnlagen?1:0) + ($showTypes?1:0) + ($showTech?1:0) + ($showTermin?1:0);
+    $totalCols = 3 + ($showObjAddress?1:0) + ($showDescription?1:0) + ($showNbAnlagen?1:0) + ($showTypes?1:0) + ($showTech?1:0) + ($showTermin?1:0) + ($showOrderType?1:0);
     if ($num == 0) {
         print '<tr><td colspan="'.$totalCols.'" class="opacitymedium center">'.$langs->trans('NoServiceOrders').'</td></tr>';
     }
@@ -296,6 +299,13 @@ if ($resql) {
             print '<td><a href="'.dol_escape_htmltag($socUrl).'">'.dol_escape_htmltag($obj->societe_name).'</a></td>';
         } else {
             print '<td>—</td>';
+        }
+
+        // Auftragsart
+        if ($showOrderType) {
+            $type = eqmOrderType($db, 'fichinter', $obj->rowid);
+            $typeKey = $type === 'mixed' ? 'EqmOrderTypeMixed' : ($type === '' ? '' : eqmOrderTypes()[$type]);
+            print '<td class="nowraponall">'.($typeKey === '' ? '—' : $langs->trans($typeKey)).'</td>';
         }
 
         // Objektadresse

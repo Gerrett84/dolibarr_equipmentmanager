@@ -754,8 +754,33 @@ class ActionsEquipmentManager
             .bg-infobox-equipmentmanager_montage { color: #f1c40f !important; }
         </style>';
 
+        // "Back to where I came from" on documents, equipment and third parties
+        global $user, $langs;
+        if (!empty($user->id)) {
+            $langs->loadLangs(array('equipmentmanager@equipmentmanager', 'interventions', 'propal', 'orders'));
+            $names = array(
+                'fichinter' => $langs->transnoentitiesnoconv('Intervention'),
+                'propal' => $langs->transnoentitiesnoconv('Proposal'),
+                'commande' => $langs->transnoentitiesnoconv('Order'),
+                'equipment' => $langs->transnoentitiesnoconv('EqmBackEquipment'),
+                'societe' => $langs->transnoentitiesnoconv('ThirdParty'),
+                'contact' => $langs->transnoentitiesnoconv('Contact'),
+                'list' => $langs->transnoentitiesnoconv('EqmBackList'),
+                // Own list pages, by file name
+                'service_order_list' => $langs->transnoentitiesnoconv('EqmBackServiceOrders'),
+                'equipment_list' => $langs->transnoentitiesnoconv('EqmBackEquipments'),
+                'equipment_by_address' => $langs->transnoentitiesnoconv('EqmBackByAddress'),
+                'maintenance_dashboard' => $langs->transnoentitiesnoconv('EqmBackMaintenance'),
+                'maintenance_map' => $langs->transnoentitiesnoconv('EqmBackMap'),
+                'maintenance_calendar' => $langs->transnoentitiesnoconv('EqmBackCalendar'),
+                'calendar' => $langs->transnoentitiesnoconv('EqmBackCalendar'),
+            );
+            $script = dol_buildpath('/equipmentmanager/js/backlink.js', 0);
+            $this->resprints .= '<script nonce="'.getNonce().'" src="'.dol_buildpath('/equipmentmanager/js/backlink.js', 1).'?v='.((int) @filemtime($script)).'"';
+            $this->resprints .= ' data-back="'.dol_escape_htmltag($langs->transnoentitiesnoconv('EqmBackTo')).'" data-names="'.dol_escape_htmltag(json_encode($names)).'"></script>';
+        }
+
         // Technician accounts (PWA only) do not get the menu "Tools" (top bar and phone menu)
-        global $user;
         dol_include_once('/equipmentmanager/lib/pwa_access.lib.php');
         if (!empty($user->id) && eqmUserIsTechnicianOnly($user)) {
             $this->resprints .= '<style>
@@ -789,10 +814,16 @@ class ActionsEquipmentManager
             return 0;
         }
         if (in_array($object->element, array('propal', 'commande', 'facture'), true)) {
-            return $this->fillDocumentAddressField($object, $action);
+            $this->fillDocumentAddressField($object, $action);
+            if ($object->element !== 'facture') {
+                $this->printOrderFields($object, $action);
+            }
+            return 0;
         }
         if ($object->element === 'fichinter') {
-            return $this->printInterventionAddressRow($object, $action);
+            $this->printInterventionAddressRow($object, $action);
+            $this->printOrderFields($object, $action);
+            return 0;
         }
         if ($object->element !== 'societe') {
             return 0;
@@ -926,6 +957,167 @@ class ActionsEquipmentManager
         $out .= '</td></tr>';
         $this->resprints = $out;
         return 0;
+    }
+
+    /**
+     * Own fields of quotes, orders and service orders: rows of the card and of the create form.
+     * Service orders: the block for work lines (description, date, duration) is not used.
+     *
+     * @param CommonObject $object Document
+     * @param string       $action Action
+     * @return void
+     */
+    private function printOrderFields($object, $action)
+    {
+        global $langs;
+
+        dol_include_once('/equipmentmanager/lib/order_contact_fields.lib.php');
+        if ($action === 'create' || ($action === 'add' && empty($object->id))) {
+            $this->resprints .= eqmCreateRows($this->db, $object->element);
+            return;
+        }
+        if (empty($object->id)) {
+            return;
+        }
+        $this->resprints .= eqmCardRows($this->db, $object, $action);
+
+        if ($object->element !== 'fichinter') {
+            return;
+        }
+        $this->printServiceReportFrame($object, $action);
+        $res = $this->db->query("SELECT COUNT(*) AS nb FROM ".MAIN_DB_PREFIX."fichinterdet WHERE fk_fichinter = ".((int) $object->id));
+        $lines = ($res && ($row = $this->db->fetch_object($res))) ? (int) $row->nb : 0;
+        if (!$lines) {
+            $this->resprints .= '<script nonce="'.getNonce().'">
+            jQuery(document).ready(function() {
+                jQuery("form[name=addinter]").hide();
+                var total = '.json_encode($langs->transnoentitiesnoconv('TotalDuration'), JSON_HEX_TAG | JSON_HEX_AMP).';
+                jQuery(".fichehalfright table.tableforfield tr").filter(function() {
+                    return jQuery(this).children("td").first().text().trim() === total;
+                }).closest("table").hide();
+            });
+            </script>';
+        } else {
+            // Lines entered earlier stay visible, only the input for new ones is hidden
+            $this->resprints .= '<script nonce="'.getNonce().'">
+            jQuery(document).ready(function() {
+                var input = jQuery("form[name=addinter] [name=np_desc]").closest("tr");
+                input.prev("tr.liste_titre").has("a[name=add]").add(input).hide();
+            });
+            </script>';
+        }
+    }
+
+    /**
+     * The service report below the fields of the service order: the report page in a frame,
+     * which hides its menus and header there (see intervention_equipment_details.php)
+     *
+     * @param Fichinter $object Service order
+     * @param string    $action Action
+     * @return void
+     */
+    private function printServiceReportFrame($object, $action)
+    {
+        global $langs, $user;
+
+        if ($action === 'presend' || !$user->hasRight('equipmentmanager', 'equipment', 'read')) {
+            return;
+        }
+        $url = dol_buildpath('/equipmentmanager/intervention_equipment_details.php', 1).'?id='.((int) $object->id);
+        $flags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
+        $this->resprints .= '<script nonce="'.getNonce().'">
+        jQuery(document).ready(function() {
+            var before = document.querySelector("div.tabsAction");
+            if (!before) return;
+            var title = jQuery("<div class=\"titre\" style=\"margin: 8px 0;\"></div>").text('.json_encode($langs->transnoentitiesnoconv('ServiceReport'), $flags).').attr("id", "eqm_report")[0];
+            var frame = document.createElement("iframe");
+            frame.style.cssText = "width:100%;border:0;min-height:200px;";
+            frame.scrolling = "no";
+            frame.addEventListener("load", function() {
+                var doc = frame.contentDocument, page = doc && doc.getElementById("id-right");
+                if (!page) return;
+                function fit() { frame.style.height = (page.offsetHeight + 30) + "px"; }
+                new ResizeObserver(fit).observe(page);
+                fit();
+            });
+            frame.src = '.json_encode($url, $flags).';
+            before.parentNode.insertBefore(title, before);
+            before.parentNode.insertBefore(frame, before);
+        });
+        </script>';
+    }
+
+    /**
+     * Card of a service order without work lines: Dolibarr offers "Freigeben" only with a
+     * line, the input for lines is hidden, so the button is added here
+     *
+     * @return int 0 = keep the standard buttons
+     */
+    public function addMoreActionsButtons($parameters, &$object, &$action, $hookmanager)
+    {
+        global $langs, $user;
+
+        $this->resprints = '';
+        if (!is_object($object) || $object->element !== 'fichinter' || empty($object->id) || (int) $object->status !== 0
+            || $action === 'presend' || $action === 'editline' || $user->socid > 0 || getDolGlobalString('FICHINTER_DISABLE_DETAILS') == '1') {
+            return 0;
+        }
+        $allowed = getDolGlobalString('MAIN_USE_ADVANCED_PERMS') ? $user->hasRight('ficheinter', 'ficheinter_advance', 'validate') : $user->hasRight('ficheinter', 'creer');
+        $res = $this->db->query("SELECT COUNT(*) AS nb FROM ".MAIN_DB_PREFIX."fichinterdet WHERE fk_fichinter = ".((int) $object->id));
+        if ($allowed && $res && ($row = $this->db->fetch_object($res)) && !$row->nb) {
+            print '<a class="butAction" href="'.DOL_URL_ROOT.'/fichinter/card.php?id='.((int) $object->id).'&action=validate&token='.newToken().'">'.$langs->trans('Validate').'</a>';
+        }
+        return 0;
+    }
+
+    /**
+     * Tabs of quotes, orders and service orders: equipment directly after the card (with the
+     * number of equipment), then notes, documents, contacts and the service report
+     *
+     * @return int 0 = keep, 1 = replace the list of tabs
+     */
+    public function completeTabsHead($parameters, &$object, &$action, $hookmanager)
+    {
+        $this->resprints = '';
+        $this->results = array();
+        $types = array('intervention' => 'fichinter', 'propal' => 'propal', 'order' => 'commande');
+        $type = $parameters['type'] ?? '';
+        // "remove" is the last call of the tab builders: all tabs are there
+        if (($parameters['mode'] ?? '') !== 'remove' || !isset($types[$type]) || empty($object->id) || empty($parameters['head'])) {
+            return 0;
+        }
+
+        dol_include_once('/equipmentmanager/lib/order_type.lib.php');
+        list($table, $column) = eqmOrderTypeTables($types[$type]);
+        $res = $this->db->query("SELECT COUNT(*) AS nb FROM ".$table." WHERE ".$column." = ".((int) $object->id));
+        $nb = ($res && ($row = $this->db->fetch_object($res))) ? (int) $row->nb : 0;
+
+        // The service report is part of the card
+        $head = array_values(array_filter($parameters['head'], function ($tab) {
+            return $tab[2] !== 'equipmentmanager_service_report';
+        }));
+        $first = array_shift($head);
+        $order = array(
+            array('equipmentmanager_equipment', 'equipmentmanager'),
+            array('note'),
+            array('documents', 'document'),
+            array('contact'),
+        );
+        $sorted = array($first);
+        foreach ($order as $names) {
+            foreach ($head as $key => $tab) {
+                if (in_array($tab[2], $names, true)) {
+                    if ($nb > 0 && strpos($names[0], 'equipmentmanager_equipment') === 0 && strpos($tab[1], 'badge') === false) {
+                        $tab[1] .= '<span class="badge marginleftonlyshort">'.$nb.'</span>';
+                    }
+                    $sorted[] = $tab;
+                    unset($head[$key]);
+                }
+            }
+        }
+        $this->results = array_merge($sorted, array_values($head));
+
+        return 1;
     }
 
     /**
